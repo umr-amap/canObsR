@@ -55,6 +55,8 @@
 #'   (default: as `n_cores`, limited by the memory, about 1.4 GB per thread, and at most 16) or an integer, which can
 #'   only lower it. The matching of OpenSfM runs in Python threads that compete with each other: on a 64-thread
 #'   server, it took 18.9 min with 50 threads and 2.8 min with 16 (133 images).
+#' @param clean_epochs ODM: empties the project of each date as soon as its mosaic is copied (frees the disk
+#'   during the chunk). `generate_mosaics()` sets it, unless `keep_projects = TRUE`.
 #' @param monitor_file character. ODM: CSV file where the use of the processors, RAM and GPU is recorded every 5 s
 #'   with the step that runs; a table per step is printed at the end (to find what limits the speed).
 #' @param crs character. Coordinate system of the orthomosaics, e.g. `"EPSG:32633"`. `"auto"` (default): the WGS 84 / UTM
@@ -166,7 +168,7 @@ generate_Mosa <- function(path_in, out_dir_ortho, out_dir_DEM = NULL, out_dir_pr
                        keypoint_limit = NULL, tiepoint_limit = 10000L,
                        calibrate_vignetting = TRUE, odm_gpu_fix = TRUE, n_cores = "auto",
                        max_memory_gb = "auto", monitor_file = NULL, parallel_epochs = "auto",
-                       sfm_cores = "auto") {
+                       sfm_cores = "auto", clean_epochs = FALSE) {
 
    engine <- match.arg(engine)
    if (is.null(keypoint_limit)) keypoint_limit <- if (engine == "odm") 10000L else 100000L
@@ -269,7 +271,8 @@ generate_Mosa <- function(path_in, out_dir_ortho, out_dir_DEM = NULL, out_dir_pr
                                   max_memory_gb = max_memory_gb,
                                   monitor_file = monitor_file,
                                   parallel_epochs = parallel_epochs,
-                                  sfm_cores = sfm_cores
+                                  sfm_cores = sfm_cores,
+                                  clean_epochs = isTRUE(clean_epochs)
                                   )
 
    # same format as the Metashape outputs: RGB, white background, resol_ref grid, crs

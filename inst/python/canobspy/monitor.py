@@ -16,7 +16,7 @@ from .resources import nvidia_status, ram_gb
 # what is running, updated by the processing (timesift_odm.run_odm)
 STATE = {'epoch': '', 'stage': '', 'step': ''}
 FIELDS = ['time', 'elapsed_s', 'epoch', 'stage', 'step', 'cpu_pct', 'ram_used_gb', 'ram_total_gb', 'gpu_util',
-          'gpu_mem_mb', 'gpu_power_w']
+          'gpu_mem_mb', 'gpu_power_w', 'disk_free_gb']
 
 
 def _cpu_times():
@@ -43,8 +43,8 @@ def _cpu_times():
 class Monitor:
     """with Monitor('resources.csv'): ... samples every `every` seconds in a background thread."""
 
-    def __init__(self, path, every=5):
-        self.path, self.every = path, every
+    def __init__(self, path, every=5, disk_path=None):
+        self.path, self.every, self.disk_path = path, every, disk_path
         self._stop = threading.Event()
         self._thread = None
 
@@ -72,6 +72,14 @@ class Monitor:
             self._thread.join(self.every + 30)
         self._f.close()
 
+    def _disk(self):
+        """Free space (GB) of the disk of disk_path (the ODM project): its minimum gives the disk used."""
+        if not self.disk_path:
+            return ''
+        from .resources import disk_free_gb
+        v = disk_free_gb([self.disk_path]).get(self.disk_path)
+        return '' if v is None else v
+
     def _run(self):
         last = _cpu_times()
         while not self._stop.wait(self.every):
@@ -86,7 +94,7 @@ class Monitor:
             self._w.writerow([time.strftime('%Y-%m-%d %H:%M:%S'), round(time.time() - self._t0), STATE['epoch'],
                               STATE['stage'], STATE['step'], cpu,
                               round(total - avail, 2) if total and avail else '', round(total, 1) if total else '',
-                              g.get('util', ''), g.get('mem_used_mb', ''), g.get('power_w', '')])
+                              g.get('util', ''), g.get('mem_used_mb', ''), g.get('power_w', ''), self._disk()])
             self._f.flush()
 
 
@@ -123,7 +131,8 @@ def summarize(path, min_seconds=30):
                     'cpu_p95': round(cpu[int(0.95 * (len(cpu) - 1))]) if cpu else None,
                     'ram_max_gb': round(max(ram), 1) if ram else None,
                     'gpu_mean': round(sum(gu) / len(gu)) if gu else None,
-                    'gpu_mem_max_mb': round(max(gm)) if gm else None})
+                    'gpu_mem_max_mb': round(max(gm)) if gm else None,
+                    'disk_free_min_gb': min(num(r.get('disk_free_gb') for r in g), default=None)})
     print(f'{"epoch":<22}{"stage":<20}{"step":<24}{"min":>7}{"CPU%":>7}{"p95":>6}{"RAM GB":>8}{"GPU%":>6}{"GPU MB":>8}')
     for o in out:
         print(f'{o["epoch"][:21]:<22}{o["stage"][:19]:<20}{o["step"][:23]:<24}{o["minutes"]:>7}'

@@ -202,7 +202,8 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
 #'   * run: `chunks` (ids of the chunks to process, default all), `on_error` ("continue" or "stop"),
 #'     `keep_projects` (FALSE), `project_dir` (folder of the photogrammetric projects, default `out_dir/projects`;
 #'     on the disk of the images for hard links), `stage_dir` (NULL: if given, the images of each chunk are first
-#'     copied there, then deleted: only useful when the images are on a slow network drive), `site_name` ("",
+#'     copied there (image files only), with its project; they are deleted once the chunk is done: for images on a
+#'     network drive), `site_name` ("",
 #'     prefix of the file names), `overwrite` (FALSE: TRUE makes again the mosaics already made);
 #'   * photogrammetry, see [generate_Mosa()]: `keypoint_limit` (ODM 10000, Metashape 100000), `tiepoint_limit`,
 #'     `calibrate_col`, `calibrate_col_by`, `calibrate_vignetting`, `from_mesh`, `downscale_factor_alignement`,
@@ -292,13 +293,17 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
       old <- options(canobsR.call_log = log)
       t0 <- Sys.time()
       src <- flights_dir; proj <- file.path(d_proj, k)
-      if (!is.null(opt$stage_dir)) {
-         src <- file.path(opt$stage_dir, "flights"); proj <- file.path(opt$stage_dir, "projects", k)
-         unlink(src, recursive = TRUE); dir.create(src, recursive = TRUE)
-         message("copy of the images of ", k, " to ", src, "...")
-         for (f in unique(rows$folder)) file.copy(file.path(flights_dir, f), src, recursive = TRUE)
-      }
+      if (!is.null(opt$stage_dir)) { src <- file.path(opt$stage_dir, "flights"); proj <- file.path(opt$stage_dir, "projects", k) }
+      # disk: the chunk must fit (images copied, SfM block, dates processed at the same time)
+      need <- .chunk_disk_gb(rows, staged = !is.null(opt$stage_dir))
+      free <- .free_gb(proj)
+      if (!is.na(free) && free < need)
+         stop("Not enough free disk for ", k, ": about ", round(need), " GB needed (", sum(rows$n_images), " images), ",
+              round(free), " GB free on the disk of ", proj, ". Free some space (or choose a project_dir / stage_dir ",
+              "on another disk, a smaller chunk_size), then run the same command again.", call. = FALSE)
+      message("disk: about ", round(need), " GB needed for ", k, " at most, ", round(free), " GB free (", dirname(proj), ")")
       err <- tryCatch({
+         if (!is.null(opt$stage_dir)) .stage_images(flights_dir, unique(rows$folder), src)
          generate_Mosa(path_in = src, out_dir_ortho = d_ortho, out_dir_DEM = if (keep_dem) d_dem else NULL,
                        out_dir_project = proj, data_type = opt$data_type, resol_ref = resolution, crs = crs,
                        site_name = opt$site_name, calibrate_col = opt$calibrate_col, sun_sensor = opt$sun_sensor,
@@ -310,7 +315,8 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
                        tiepoint_limit = opt$tiepoint_limit, calibrate_vignetting = opt$calibrate_vignetting,
                        odm_gpu_fix = opt$odm_gpu_fix, n_cores = n_cores, max_memory_gb = opt$max_memory_gb,
                        monitor_file = if (isTRUE(opt$monitor)) file.path(d_log, paste0("resources_", k, ".csv")),
-                       parallel_epochs = opt$parallel_epochs, sfm_cores = opt$sfm_cores)
+                       parallel_epochs = opt$parallel_epochs, sfm_cores = opt$sfm_cores,
+                       clean_epochs = !opt$keep_projects)
          NULL
       }, error = function(e) conditionMessage(e), interrupt = function(e) "interrupted")
       options(old)
@@ -323,7 +329,9 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
                                  message = if (is.null(err)) ifelse(ok, "", "mosaic not produced") else gsub("[\r\n]+", " ", err),
                                  stringsAsFactors = FALSE))
       utils::write.csv(jr, f_journal, row.names = FALSE)
-      if (!is.null(opt$stage_dir)) unlink(src, recursive = TRUE)
+      # images copied to stage_dir: deleted once the chunk is done (kept if it failed: the project, kept to resume,
+      # has hard links to them anyway)
+      if (!is.null(opt$stage_dir) && all(ok)) unlink(src, recursive = TRUE)
       if (all(ok)) {
          if (!opt$keep_projects) unlink(proj, recursive = TRUE)
          t_img <- if (is.na(t_img)) mins / sum(rows$n_images) else (t_img + mins / sum(rows$n_images)) / 2
@@ -353,6 +361,51 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
    invisible(jr)
 }
 
+
+# Free space (GB) of the disk of a path (NA if unknown)
+.free_gb <- function(path) {
+   v <- tryCatch(.canobs_call("resources", "disk_free_gb", paths = I(path), .echo = FALSE)[[1]], error = function(e) NULL)
+   if (is.null(v)) NA_real_ else as.numeric(v)
+}
+
+# Disk needed by a chunk (GB), estimate for 20 Mpx images: images copied to stage_dir (~10 MB each), SfM block of all
+# the dates, kept until the end of the chunk (features, matches, undistorted TIFF images: ~55 MB per image), and the
+# date(s) being processed (colour-corrected images, depth maps, point cloud, mesh: ~0.2 GB per image; each date is
+# emptied once its mosaic is made). At least one date at a time; the dates in parallel are limited by the free disk.
+.chunk_disk_gb <- function(rows, staged = FALSE) {
+   n <- sum(rows$n_images)
+   n_epoch <- max(tapply(rows$n_images, rows$epoch, sum))
+   n * (0.055 + if (staged) 0.010 else 0) + 0.2 * n_epoch + 10
+}
+
+# Copies the images (only) of some flight folders to a local folder, keeping the sub-folders; the files already there
+# with the same size are not copied again (a chunk resumed after an interruption). Network drives: 3 tries per file.
+.stage_images <- function(flights_dir, folders, dest) {
+   t0 <- Sys.time()
+   dir.create(dest, recursive = TRUE, showWarnings = FALSE)
+   ext <- "\\.(jpe?g|tiff?|png|dng)$"
+   rel <- unlist(lapply(folders, function(f)
+      file.path(f, list.files(file.path(flights_dir, f), ext, recursive = TRUE, ignore.case = TRUE))))
+   from <- file.path(flights_dir, rel); to <- file.path(dest, rel)
+   size <- file.size(from)
+   same <- file.exists(to) & file.size(to) == size
+   todo <- is.na(same) | !same
+   message("copy of ", sum(todo), " images (", round(sum(size[todo]) / 1e9, 1), " GB) to ", dest,
+           if (any(!todo)) paste0(" (", sum(!todo), " already there)"), "...")
+   for (d in unique(dirname(to[todo]))) dir.create(d, recursive = TRUE, showWarnings = FALSE)
+   for (try in 1:3) {
+      i <- which(todo)
+      if (!length(i)) break
+      if (try > 1) { message("  ", length(i), " images not copied: new try in 30 s"); Sys.sleep(30) }
+      file.copy(from[i], to[i], overwrite = TRUE, copy.date = TRUE)
+      same <- file.exists(to[i]) & file.size(to[i]) == size[i]
+      todo[i] <- is.na(same) | !same
+   }
+   if (any(todo)) stop(sum(todo), " images could not be copied from ", flights_dir, " (first: ", from[todo][1], ")",
+                       call. = FALSE)
+   message("  copied in ", .fmt_min(as.numeric(difftime(Sys.time(), t0, units = "mins"))))
+   invisible(length(rel))
+}
 
 # Free space of the disks where the mosaics, the temporary files and the ODM projects are written: a message, and a
 # warning below `min_gb` (an ODM chunk of ~10 dates of 20 Mpx images needs tens of GB while it runs).

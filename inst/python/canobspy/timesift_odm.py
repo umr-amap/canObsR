@@ -52,6 +52,7 @@ SEP = '__'                      # separator between the epoch and the original i
 RESERVED = {BLOCK_NAME, 'time-sift-block'}
 PARAMS_FILE = 'canobs_timesift_params.json'
 EPOCH_PARAMS_FILE = 'canobs_epoch_params.json'   # parameters used for the products of an epoch project
+EPOCH_DONE_FILE = 'canobs_epoch_done.json'       # epoch project emptied once its mosaic was copied (clean_epochs)
 # ODM options used after the SfM only: number of values and first ODM stage that uses them. A change of these options
 # does not require a new SfM: each epoch is run again from this stage. Any other option is considered as an SfM
 # option (a change requires a new run, overwrite = TRUE).
@@ -870,9 +871,14 @@ def epoch_memory_gb(n_images, downscale_factor_depth_map=2):
     return 3 + 0.27 * n_images * (2 / max(1, int(downscale_factor_depth_map))) ** 2
 
 
-def _parallel_epochs(parallel_epochs, epochs, downscale_factor_depth_map, max_memory_gb, n_cores):
+EPOCH_DISK_GB_PER_IMAGE = 0.2    # disk of an epoch being processed (20 Mpx images): colour-corrected images,
+                                 # depth maps, point cloud, mesh, texture (estimate; R: .chunk_disk_gb)
+
+
+def _parallel_epochs(parallel_epochs, epochs, downscale_factor_depth_map, max_memory_gb, n_cores, workdir=None):
     """(number of epochs processed at the same time, reason). 'auto': the memory free now / memory of the largest
-    epoch, at most the number of epochs, one per 8 processors, and the GPU memory / 1.5 GB."""
+    epoch, at most the number of epochs, one per 8 processors, the GPU memory / 1.5 GB, and the free disk of the
+    project / disk of the largest epoch."""
     if parallel_epochs not in (None, 'auto'):
         return max(1, min(int(parallel_epochs), len(epochs))), f'{parallel_epochs} (parallel_epochs)'
     from .resources import memory_budget, cores, nvidia_status
@@ -886,9 +892,17 @@ def _parallel_epochs(parallel_epochs, epochs, downscale_factor_depth_map, max_me
     c = (int(n_cores) if n_cores not in (None, 'auto') else cores()) // 8
     g = nvidia_status()
     gcap = int((g[0]['mem_total_mb'] or 0) / 1500) if g else n
-    k = max(1, min(n, c, len(epochs), max(1, gcap)))
+    dcap, dtxt = n, ''
+    if workdir:
+        from .resources import disk_free_gb
+        free = disk_free_gb([workdir]).get(workdir)
+        if free is not None:
+            d_need = EPOCH_DISK_GB_PER_IMAGE * max(len(v) for v in epochs.values())
+            dcap = int(max(0, free - 20) // d_need)
+            dtxt = f'; {dcap} by the free disk ({free:.0f} GB / {d_need:.0f} GB per epoch)'
+    k = max(1, min(n, c, len(epochs), max(1, gcap), dcap))
     return k, (f'auto: {budget:.0f} GB of memory free for ODM / {need:.0f} GB for the largest epoch = {n}'
-               f'; {c} by the processors; {len(epochs)} epochs')
+               f'; {c} by the processors{dtxt}; {len(epochs)} epochs')
 
 
 def _with_threads(options, n):
@@ -1120,7 +1134,8 @@ def verify_projects(workdir, verbose=True):
     epochs = read_images_epochs(workdir)
     results = []
     for epoch, stems in epochs.items():
-        if not os.path.isdir(os.path.join(workdir, epoch)):
+        if not os.path.isdir(os.path.join(workdir, epoch)) or \
+                os.path.isfile(os.path.join(workdir, epoch, EPOCH_DONE_FILE)):
             continue
         r = verify_epoch_project(workdir, epoch, stems, list(epochs))
         results.append(r)
@@ -1589,6 +1604,7 @@ def _timesift_odm_process(pathDIR,
                          odm_args=None,
                          overwrite=False,
                          keep_project=None,
+                         clean_epochs=False,
                          tmp_dir=None,
                          n_cores='auto',
                          max_memory_gb='auto',
@@ -1621,6 +1637,9 @@ def _timesift_odm_process(pathDIR,
     :param bool overwrite: deletes existing ODM projects (block and epochs) before running. If False, a previous
         run with the same images and parameters is resumed (an error is raised if they differ).
     :param bool keep_project: keeps the ODM projects at the end (default: True if out_dir_project is given).
+    :param bool clean_epochs: empties the project of each epoch as soon as its mosaic (and DSM) is copied: frees the
+        disk during the run (point cloud, mesh, texture, colour-corrected images: tens of GB per epoch of a few
+        hundred images). A marker keeps it skipped if the run is resumed.
     :param str tmp_dir: directory for the temporary files of ODM (default: the system one).
     :param n_cores: threads of ODM (--max-concurrency): an integer, or 'auto' (processors minus a few, limited by
         the memory: about 1.5 GB per thread for the dense matching at downscale_factor_depth_map = 2).
@@ -1785,7 +1804,8 @@ def _timesift_odm_process(pathDIR,
 
     # 3. dense matching, DSM and orthomosaic for each epoch, possibly several at the same time
     global PARALLEL_EPOCHS
-    n_par, why_par = _parallel_epochs(parallel_epochs, epochs, downscale_factor_depth_map, max_memory_gb, n_cores)
+    n_par, why_par = _parallel_epochs(parallel_epochs, epochs, downscale_factor_depth_map, max_memory_gb, n_cores,
+                                   workdir)
     epoch_threads = int(options[options.index('--max-concurrency') + 1]) if '--max-concurrency' in options else None
     if n_par > 1:
         log(f'Epochs processed {n_par} at a time: {why_par}')
@@ -1806,6 +1826,19 @@ def _timesift_odm_process(pathDIR,
         valid = {_stem(n) for _, n in images}
         ortho = os.path.join(workdir, epoch, 'odm_orthophoto', 'odm_orthophoto.tif')
         ep_file = os.path.join(workdir, epoch, EPOCH_PARAMS_FILE)
+        out = os.path.join(out_dir_ortho, f'{site_name}{epoch}{suffix}.tif')
+        done_file = os.path.join(workdir, epoch, EPOCH_DONE_FILE)
+        if os.path.isfile(done_file) and os.path.isfile(ep_file):
+            # project emptied after its mosaic was made (clean_epochs): skipped if the mosaic is there and the
+            # parameters are the same, otherwise made again from the dense matching
+            with open(ep_file, encoding='utf-8') as f:
+                same = rerun_stage(json.load(f), epoch_params) is None
+            if same and os.path.isfile(out) and (out_dir_DEM is None or os.path.isfile(
+                    os.path.join(out_dir_DEM, f'{site_name}{epoch}{suffix}.tif'))):
+                log(f'Epoch {epoch}: mosaic already made with the same parameters, skipped')
+                running.discard(epoch)
+                return out
+            shutil.rmtree(os.path.join(workdir, epoch), ignore_errors=True)
         old_ep = None
         if os.path.isfile(ortho) and os.path.isfile(ep_file):
             with open(ep_file, encoding='utf-8') as f:
@@ -1858,7 +1891,6 @@ def _timesift_odm_process(pathDIR,
             raise TimeSiftError(f'Epoch {epoch}: images of other epochs found in the project: '
                                 f'{json.dumps(check["critical"] or check["other"])}')
         log(f'Epoch {epoch}: checked, only images of this epoch in the {len(check["checked"])} files that list images')
-        out = os.path.join(out_dir_ortho, f'{site_name}{epoch}{suffix}.tif')
         shutil.copy2(ortho, out)
         if out_dir_DEM is not None:
             dsm = os.path.join(workdir, epoch, 'odm_dem', 'dsm.tif')
@@ -1873,6 +1905,22 @@ def _timesift_odm_process(pathDIR,
             size = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(dm) for f in fs)
             shutil.rmtree(dm, ignore_errors=True)
             log(f'Epoch {epoch}: depth maps deleted ({size / 1e9:.1f} GB freed)')
+        if clean_epochs:
+            ed = os.path.join(workdir, epoch)
+            size = 0
+            for name in os.listdir(ed):
+                if name == EPOCH_PARAMS_FILE:
+                    continue
+                path = os.path.join(ed, name)
+                if os.path.isdir(path):
+                    size += sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(path) for f in fs)
+                    shutil.rmtree(path, ignore_errors=True)
+                else:
+                    size += os.path.getsize(path)
+                    os.remove(path)
+            with open(os.path.join(ed, EPOCH_DONE_FILE), 'w', encoding='utf-8') as f:
+                json.dump({'mosaic': out, 'time': time.strftime('%Y-%m-%d %H:%M:%S')}, f)
+            log(f'Epoch {epoch}: project emptied, mosaic kept ({size / 1e9:.1f} GB freed)')
         log(f'Epoch {epoch} finished ({time.time() - te:.0f} s)')
         running.discard(epoch)
         return out
@@ -1925,7 +1973,8 @@ def timesift_odm_process(*args, monitor_file=None, **kwargs):
     from .monitor import Monitor, summarize
     log(f'Resources recorded every 5 s in {monitor_file}')
     MONITOR_STATE.update(epoch='', stage='', step='')
-    with Monitor(monitor_file):
+    proj = kwargs.get('out_dir_project') or (args[3] if len(args) > 3 else None)
+    with Monitor(monitor_file, disk_path=proj):
         try:
             return _timesift_odm_process(*args, **kwargs)
         finally:

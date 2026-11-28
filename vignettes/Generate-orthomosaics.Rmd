@@ -229,10 +229,21 @@ for a few new dates (3 to 5) before running `generate_mosaics()` again.
 
 * **Disk space**: the images are never copied by default. ODM needs them in its project folder: they are
   *hard-linked* there (no disk space used) when the project folder (`out_dir/projects`, or the option
-  `project_dir`) is **on the same disk as the images**; otherwise they are copied, one chunk at a time. Each project
-  (tens of GB) is deleted once its mosaics are made (`keep_projects = TRUE` keeps them).
-* **Images on a network drive**: ODM reads each image several times; `stage_dir = "E:/stage"` copies the images of
-  each chunk to a local disk before processing it, and deletes them afterwards.
+  `project_dir`) is **on the same disk as the images**; otherwise they are copied, one chunk at a time. During a
+  chunk, the project holds the SfM block of all its dates (about 55 MB per image, until the end of the chunk) and the
+  dates being processed (about 0.2 GB per image: colour-corrected images, depth maps, point cloud, mesh); each date
+  is emptied as soon as its mosaic is made, and the project is deleted at the end of the chunk (`keep_projects =
+  TRUE` keeps everything). Before each chunk, `generate_mosaics()` prints the disk it needs and stops if it is not
+  free; the dates processed at the same time are limited by the free disk too. With `monitor = TRUE`, the free
+  space is recorded every 5 s (`logs/resources_<chunk>.csv`).
+* **Images on a network drive**: ODM reads each image several times; `stage_dir = "E:/stage"` copies the images
+  (image files only) of each chunk to a local disk, processes the chunk there, and deletes them when its mosaics
+  are made. An interrupted chunk keeps them: the images already copied are not copied again.
+
+  ```{r}
+  generate_mosaics("X:/drone/Mbalmayo", "E:/Mbalmayo/mosaics", stage_dir = "E:/Mbalmayo/stage",
+                   tmp_dir = "E:/Mbalmayo/stage/tmp", chunks = c("chunk_001", "chunk_002"))
+  ```
 * **Processors and memory**: with `n_cores = "auto"`, ODM uses the processors minus a few left free for the
   computer, within the memory available (85 % of the RAM free at the start, at most 75 % of the RAM; option
   `max_memory_gb`). Two values are used: the alignment of the chunk (SfM) needs about 1.4 GB per thread for the
