@@ -900,22 +900,47 @@ def _with_threads(options, n):
     return o
 
 
-GAIN_WORKERS = 1      # parallel colour corrections (threads), set by timesift_odm_process from n_cores and the RAM
+# SfM block: at most 16 threads with sfm_cores = 'auto'. The matching of OpenSfM runs in Python threads (joblib,
+# threading backend), which compete for the GIL: on verzy (2 x Xeon Silver 4216, 64 threads, 28/11/2026, 133
+# images) match_features took 18.9 min with 50 threads, 2.8 min with 16 and 2.3 min with 8; the feature detection
+# took 2.5 min with 50 or 16 threads, 4.5 min with 8.
+SFM_MAX_THREADS = 16
+
+GAIN_WORKERS = 1      # parallel colour corrections (processes), set by timesift_odm_process from n_cores and the RAM
+
+
+def _apply_gain_job(job):
+    return apply_gain(*job)
 
 
 def _apply_gains(jobs):
     """
-    apply_gain() on a list of (src, dst, corr), in parallel (threads: numpy and the image codecs release the GIL).
-    About 0.8 GB of memory per worker for 20 Mpx images.
+    apply_gain() on a list of (src, dst, corr), in parallel. About 0.8 GB of memory per worker for 20 Mpx images.
+    Processes, not threads: on a 64-thread server (verzy, 28/11/2026) 16 threads were 10 x slower per image than one
+    alone (the Python part of each correction holds the GIL); falls back to threads if the process pool fails.
     """
     if GAIN_WORKERS <= 1 or len(jobs) < 2:
         for j in jobs:
             apply_gain(*j)
-        return
+        return 'one at a time'
+    n = min(GAIN_WORKERS, len(jobs))
+    try:
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(max_workers=n) as ex:
+            for _ in ex.map(_apply_gain_job, jobs):
+                pass
+        return f'{n} processes'
+    except Exception as e:  # noqa: BLE001
+        from .resources import _pool_failure
+        import pickle
+        if not (_pool_failure(e) or isinstance(e, (pickle.PicklingError, ImportError, OSError, AttributeError))):
+            raise
+        log(f'colour correction: process pool failed ({type(e).__name__}: {e}); threads instead')
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=GAIN_WORKERS) as ex:
-        for _ in ex.map(lambda j: apply_gain(*j), jobs):
+    with ThreadPoolExecutor(max_workers=n) as ex:
+        for _ in ex.map(_apply_gain_job, jobs):
             pass
+    return f'{n} threads'
 
 
 def make_epoch_project(workdir, epoch, images, gains=None):
@@ -954,9 +979,9 @@ def make_epoch_project(workdir, epoch, images, gains=None):
             else:
                 _link_or_copy(os.path.join(und_src, f), os.path.join(und_dst, f))
     t_g = time.time()
-    _apply_gains(jobs)
+    how = _apply_gains(jobs)
     if jobs:
-        log(f'Epoch {epoch}: colour correction of {len(jobs)} images ({GAIN_WORKERS} in parallel, {time.time() - t_g:.0f} s)')
+        log(f'Epoch {epoch}: colour correction of {len(jobs)} images ({how}, {time.time() - t_g:.0f} s)')
 
     osfm = os.path.join(dst, 'opensfm')
     # tracks first: the 3D points kept are the ones seen in at least 2 images of the epoch (OpenSfM
@@ -1670,8 +1695,11 @@ def _timesift_odm_process(pathDIR,
         # not on the threads. Hence two values: the SfM block limited by the memory, the epochs by the processors.
         fq = options[options.index('--feature-quality') + 1] if '--feature-quality' in options else 'high'
         block_threads, why_b = auto_workers(FEATURE_MEMORY_GB.get(fq, 1.1), n_cores, max_memory_gb)
-        if sfm_cores not in (None, 'auto') and int(sfm_cores) < block_threads:
-            block_threads, why_b = max(1, int(sfm_cores)), f'{max(1, int(sfm_cores))} (sfm_cores; auto: {why_b})'
+        if sfm_cores not in (None, 'auto'):
+            if int(sfm_cores) < block_threads:
+                block_threads, why_b = max(1, int(sfm_cores)), f'{max(1, int(sfm_cores))} (sfm_cores; auto: {why_b})'
+        elif block_threads > SFM_MAX_THREADS:
+            block_threads, why_b = SFM_MAX_THREADS, f'{SFM_MAX_THREADS} (at most {SFM_MAX_THREADS}; {why_b})'
         n_thr, why = auto_workers(THREAD_MEMORY_GB.get(int(downscale_factor_depth_map), 0.3), n_cores, max_memory_gb)
         options += ['--max-concurrency', str(n_thr)]
         log(f'ODM threads, SfM block: {why_b}')

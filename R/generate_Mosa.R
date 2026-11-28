@@ -44,16 +44,17 @@
 #' @param data_type character. The type of the data used. Either 'RGB' (default) or 'MS' (for multispectral images).
 #' @param resol_ref numeric. The resolution (in meters) used to generate DEMs and orthomosaics. Defaults to 0.05.
 #' @param n_cores Threads of ODM: an integer, or `"auto"` (default): the processors minus a few left free, limited by
-#'   the free memory (SfM: about 1.3 GB per thread for the feature detection; epochs: about 0.3 GB per thread with
-#'   `downscale_factor_depth_map = 2`). Metashape manages its processors and GPU itself.
+#'   the free memory (SfM: about 1.4 GB per thread for the feature detection, at most 16 threads, see `sfm_cores`;
+#'   epochs: about 0.3 GB per thread with `downscale_factor_depth_map = 2`). Metashape manages its processors and GPU itself.
 #' @param max_memory_gb Memory (GB) that ODM may use, for `n_cores = "auto"`. `"auto"` (default): 75 % of the RAM.
 #' @param parallel_epochs ODM: dates processed at the same time after the SfM (dense matching, meshing...), each with
 #'   a share of the threads: an integer, or `"auto"` (default): as many as the free memory allows (about 3 GB +
 #'   0.27 GB per image of the largest date, depth maps at half size), at most one per 8 processors and one per
 #'   1.5 GB of GPU memory. 1 on a laptop with 34 GB, 3 or 4 on a server with 100 GB.
 #' @param sfm_cores ODM: threads of the SfM block (feature detection and matching of all the dates): `"auto"`
-#'   (default: as `n_cores`, limited by the memory, about 1.4 GB per thread) or an integer, which can only lower it.
-#'   The matching of OpenSfM runs in Python threads, which scale little beyond ~16 (measured on a 64-thread server).
+#'   (default: as `n_cores`, limited by the memory, about 1.4 GB per thread, and at most 16) or an integer, which can
+#'   only lower it. The matching of OpenSfM runs in Python threads that compete with each other: on a 64-thread
+#'   server, it took 18.9 min with 50 threads and 2.8 min with 16 (133 images).
 #' @param monitor_file character. ODM: CSV file where the use of the processors, RAM and GPU is recorded every 5 s
 #'   with the step that runs; a table per step is printed at the end (to find what limits the speed).
 #' @param crs character. Coordinate system of the orthomosaics, e.g. `"EPSG:32633"`. `"auto"` (default): the WGS 84 / UTM
