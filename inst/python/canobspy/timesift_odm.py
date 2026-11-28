@@ -871,8 +871,10 @@ def epoch_memory_gb(n_images, downscale_factor_depth_map=2):
     return 3 + 0.27 * n_images * (2 / max(1, int(downscale_factor_depth_map))) ** 2
 
 
-EPOCH_DISK_GB_PER_IMAGE = 0.2    # disk of an epoch being processed (20 Mpx images): colour-corrected images,
-                                 # depth maps, point cloud, mesh, texture (estimate; R: .chunk_disk_gb)
+def epoch_disk_gb_per_image(downscale_factor_depth_map=2):
+    """Disk of an epoch being processed, per 20 Mpx image (estimate; R: .chunk_disk_gb): colour-corrected images,
+    point cloud, mesh, texture ~0.1 GB; depth maps ~0.1 GB at half the image size, 4 x less at 1/4."""
+    return 0.1 + 0.1 * (2 / max(1, int(downscale_factor_depth_map))) ** 2
 
 
 def _parallel_epochs(parallel_epochs, epochs, downscale_factor_depth_map, max_memory_gb, n_cores, workdir=None):
@@ -897,7 +899,7 @@ def _parallel_epochs(parallel_epochs, epochs, downscale_factor_depth_map, max_me
         from .resources import disk_free_gb
         free = disk_free_gb([workdir]).get(workdir)
         if free is not None:
-            d_need = EPOCH_DISK_GB_PER_IMAGE * max(len(v) for v in epochs.values())
+            d_need = epoch_disk_gb_per_image(downscale_factor_depth_map) * max(len(v) for v in epochs.values())
             dcap = int(max(0, free - 20) // d_need)
             dtxt = f'; {dcap} by the free disk ({free:.0f} GB / {d_need:.0f} GB per epoch)'
     k = max(1, min(n, c, len(epochs), max(1, gcap), dcap))
@@ -1806,6 +1808,16 @@ def _timesift_odm_process(pathDIR,
     global PARALLEL_EPOCHS
     n_par, why_par = _parallel_epochs(parallel_epochs, epochs, downscale_factor_depth_map, max_memory_gb, n_cores,
                                    workdir)
+    from .resources import memory_budget
+    _need, _budget = epoch_memory_gb(max(len(v) for v in epochs.values()), downscale_factor_depth_map), \
+        memory_budget(max_memory_gb)
+    if _budget and _need > _budget:
+        log('*' * 100)
+        log(f'WARNING: the dense matching of the largest epoch ({max(len(v) for v in epochs.values())} images) may '
+            f'need about {_need:.0f} GB of memory, more than the {_budget:.0f} GB allowed (estimate). If it fails: '
+            f'downscale_factor_depth_map = {2 * int(downscale_factor_depth_map)} (about '
+            f'{epoch_memory_gb(max(len(v) for v in epochs.values()), 2 * int(downscale_factor_depth_map)):.0f} GB).')
+        log('*' * 100)
     epoch_threads = int(options[options.index('--max-concurrency') + 1]) if '--max-concurrency' in options else None
     if n_par > 1:
         log(f'Epochs processed {n_par} at a time: {why_par}')

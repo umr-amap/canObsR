@@ -295,7 +295,7 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
       src <- flights_dir; proj <- file.path(d_proj, k)
       if (!is.null(opt$stage_dir)) { src <- file.path(opt$stage_dir, "flights"); proj <- file.path(opt$stage_dir, "projects", k) }
       # disk: the chunk must fit (images copied, SfM block, dates processed at the same time)
-      need <- .chunk_disk_gb(rows, staged = !is.null(opt$stage_dir))
+      need <- .chunk_disk_gb(rows, staged = !is.null(opt$stage_dir), depth = opt$downscale_factor_depth_map)
       free <- .free_gb(proj)
       if (!is.na(free) && free < need)
          stop("Not enough free disk for ", k, ": about ", round(need), " GB needed (", sum(rows$n_images), " images), ",
@@ -370,12 +370,13 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
 
 # Disk needed by a chunk (GB), estimate for 20 Mpx images: images copied to stage_dir (~10 MB each), SfM block of all
 # the dates, kept until the end of the chunk (features, matches, undistorted TIFF images: ~55 MB per image), and the
-# date(s) being processed (colour-corrected images, depth maps, point cloud, mesh: ~0.2 GB per image; each date is
-# emptied once its mosaic is made). At least one date at a time; the dates in parallel are limited by the free disk.
-.chunk_disk_gb <- function(rows, staged = FALSE) {
+# date(s) being processed (colour-corrected images and point cloud, mesh: ~0.1 GB per image; depth maps: ~0.1 GB per
+# image at half the image size, 4 x less at 1/4; each date is emptied once its mosaic is made). At least one date at
+# a time; the dates in parallel are limited by the free disk.
+.chunk_disk_gb <- function(rows, staged = FALSE, depth = 2) {
    n <- sum(rows$n_images)
    n_epoch <- max(tapply(rows$n_images, rows$epoch, sum))
-   n * (0.055 + if (staged) 0.010 else 0) + 0.2 * n_epoch + 10
+   n * (0.055 + if (staged) 0.010 else 0) + (0.1 + 0.1 * (2 / max(1, depth))^2) * n_epoch + 10
 }
 
 # Copies the images (only) of some flight folders to a local folder, keeping the sub-folders; the files already there
