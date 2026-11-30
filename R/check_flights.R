@@ -2,8 +2,16 @@
 #'
 #' @description
 #' Reads the EXIF of all the images of `path_in` (one subfolder per date, e.g. `RGB_20250101`) and reports, for each
-#' subfolder, the days on which the images were taken, the first and last shot, the images without GPS tags and the
-#' image files found twice. Nothing is changed and no error is raised: it is a check to run before [generate_Mosa()].
+#' subfolder, the days on which the images were taken, the first and last shot, the camera (EXIF make and model), the
+#' images without GPS tags and the image files found twice. Nothing is changed and no error is raised: it is a check
+#' to run before [generate_mosaics()].
+#'
+#' **Drones.** [plan_mosaics()] puts each drone in its own chunks, and recognises the drone from the end of the folder
+#' name (`RGB_20250115_M4E`: drone "M4E"; `RGB_20250115`: main drone). `check_flights()` compares the folder names
+#' with the cameras of the images, and warns when a folder named as the main drone (or as another drone) contains
+#' another camera than the other folders of that name: it would be processed in the same chunks. Rename the folder
+#' (add the drone at the end) to process it apart, or keep it to process the cameras together (the colour gains are
+#' then computed for all the images together, and the vignetting per camera).
 #'
 #' The subfolder defines the date: in [generate_Mosa()], all the images of a subfolder make one mosaic, even if some of
 #' them were taken on another day (e.g. a flight interrupted by rain and finished the next day). `check_flights()` only
@@ -15,11 +23,14 @@
 #' @param verbose logical. Prints the folders to check.
 #'
 #' @return A list of two data.frames:
-#' * `folders`: one row per subfolder: `folder_date` (date in the folder name), `epoch` (date used by
-#'   [generate_Mosa()], NA if the folder is ignored), `n_images`, `exif_days` (days found in the EXIF, with the number of
+#' * `folders`: one row per subfolder: `folder_date` (date in the folder name), `drone` (end of the folder name, ""
+#'   for the main drone), `camera` (camera of most images), `epoch` (name of the mosaic, NA if the folder is
+#'   ignored), `n_images`, `exif_days` (days found in the EXIF, with the number of
 #'   images), `n_days`, `first_shot`, `last_shot`, `n_duplicates`, `n_no_gps`, `status` ("ok", "check" or "ignored")
 #'   and `notes`;
-#' * `images`: one row per image: `folder`, `file`, `folder_date`, `exif_datetime`, `exif_day`, `gps`, `duplicate_of`.
+#' * `images`: one row per image: `folder`, `file`, `folder_date`, `exif_datetime`, `exif_day`, `gps`, `camera`,
+#'   `duplicate_of`;
+#' * `cameras`: one row per camera and drone name: `camera`, `drone`, `n_folders`, `n_images`, `first`, `last` (dates).
 #' @export
 #'
 #' @examples
@@ -36,13 +47,32 @@ check_flights <- function(path_in, folder_names = NULL, check_duplicates = TRUE,
       do.call(rbind, lapply(x, function(r) as.data.frame(lapply(r[cols], function(v) if (is.null(v)) NA else v),
                                                            stringsAsFactors = FALSE)))
    }
-   images <- to_df(res[[1]], c("folder", "file", "folder_date", "exif_datetime", "exif_day", "gps", "duplicate_of"))
-   folders <- to_df(res[[2]], c("folder", "folder_date", "epoch", "n_images", "exif_days", "n_days", "first_shot",
-                                "last_shot", "n_duplicates", "n_no_gps", "status", "notes"))
+   images <- to_df(res[[1]], c("folder", "file", "folder_date", "exif_datetime", "exif_day", "gps", "camera",
+                               "duplicate_of"))
+   folders <- to_df(res[[2]], c("folder", "folder_date", "drone", "camera", "epoch", "n_images", "exif_days", "n_days",
+                                "first_shot", "last_shot", "n_duplicates", "n_no_gps", "status", "notes"))
+   used <- folders[!is.na(folders$epoch) & !is.na(folders$camera), , drop = FALSE]
+   cameras <- if (nrow(used)) {
+      key <- paste(used$camera, used$drone, sep = "\r")
+      do.call(rbind, lapply(split(used, factor(key, unique(key))), function(g) data.frame(
+         camera = g$camera[1], drone = g$drone[1], n_folders = nrow(g), n_images = sum(g$n_images),
+         first = min(g$folder_date), last = max(g$folder_date), stringsAsFactors = FALSE)))
+   } else data.frame(camera = character(0), drone = character(0), n_folders = integer(0), n_images = integer(0),
+                     first = character(0), last = character(0))
+   rownames(cameras) <- NULL
    if (verbose) {
       message(nrow(folders), " folder(s), ", nrow(images), " image(s); ", sum(folders$status == "ok"), " ok, ",
               sum(folders$status == "check"), " to check, ", sum(folders$status == "ignored"), " ignored")
+      if (nrow(cameras)) {
+         message("cameras (drone = end of the folder name, \"\" = main drone):")
+         message(paste("  ", utils::capture.output(print(cameras, row.names = FALSE)), collapse = "\n"))
+      }
       for (i in which(folders$status != "ok")) message("  ", folders$folder[i], ": ", folders$notes[i])
+      mixed <- grepl("will be planned in the same chunks", folders$notes)
+      if (any(mixed))
+         warning(sum(mixed), " folder(s) contain another camera than the other folders of the same drone name (see ",
+                 "$folders$notes): they will be processed in the same chunks. Rename them (drone at the end of the ",
+                 "folder name) to process them apart.", call. = FALSE)
    }
-   list(folders = folders, images = images)
+   list(folders = folders, images = images, cameras = cameras)
 }

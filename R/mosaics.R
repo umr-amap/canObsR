@@ -316,7 +316,8 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
                        odm_gpu_fix = opt$odm_gpu_fix, n_cores = n_cores, max_memory_gb = opt$max_memory_gb,
                        monitor_file = if (isTRUE(opt$monitor)) file.path(d_log, paste0("resources_", k, ".csv")),
                        parallel_epochs = opt$parallel_epochs, sfm_cores = opt$sfm_cores,
-                       clean_epochs = !opt$keep_projects)
+                       clean_epochs = !opt$keep_projects,
+                       report_file = file.path(d_log, paste0("report_", k, ".json")))
          NULL
       }, error = function(e) conditionMessage(e), interrupt = function(e) "interrupted")
       options(old)
@@ -329,6 +330,7 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
                                  message = if (is.null(err)) ifelse(ok, "", "mosaic not produced") else gsub("[\r\n]+", " ", err),
                                  stringsAsFactors = FALSE))
       utils::write.csv(jr, f_journal, row.names = FALSE)
+      .print_chunk_report(file.path(d_log, paste0("report_", k, ".json")), k)
       # images copied to stage_dir: deleted once the chunk is done (kept if it failed: the project, kept to resume,
       # has hard links to them anyway)
       if (!is.null(opt$stage_dir) && all(ok)) unlink(src, recursive = TRUE)
@@ -423,4 +425,52 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
               ": ODM may stop with a full disk. Free some space or choose tmp_dir / out_dir on another disk.",
               call. = FALSE, immediate. = TRUE)
    invisible(gb)
+}
+
+
+# Summary of a chunk processed with ODM (report written by canobspy: cameras, images aligned, parts of the SfM block,
+# colour calibration, dates in parallel, time and tiling per date)
+.print_chunk_report <- function(f, k) {
+   if (!file.exists(f)) return(invisible(NULL))
+   r <- tryCatch(jsonlite::read_json(f), error = function(e) NULL)
+   if (is.null(r)) return(invisible(NULL))
+   ep <- r$epochs
+   n_img <- sum(vapply(ep, function(e) as.numeric(e$images), 0))
+   n_ali <- sum(vapply(ep, function(e) if (is.null(e$aligned)) NA_real_ else as.numeric(e$aligned), 0))
+   say <- function(...) message("  ", ...)
+   message("---- summary of ", k, ": ", length(ep), " date(s), ", n_img, " images")
+   cams <- r$cameras$all
+   if (length(cams)) {
+      say("cameras: ", paste0(names(cams), " (", unlist(cams), " images)", collapse = ", "))
+      if (length(cams) > 1)
+         say("  -> processed together in one SfM block; colour gains computed for all the images together, ",
+             "vignetting corrected per camera")
+   }
+   if (!is.null(r$sfm)) {
+      parts <- vapply(r$sfm$parts, function(p) as.numeric(p$images), 0)
+      say("SfM block: ", r$sfm$minutes, " min, ", n_ali, " / ", n_img, " images aligned (", round(100 * n_ali / n_img), " %)",
+          if (length(parts) > 1) paste0("; in ", length(parts), " parts (", paste(head(parts, 4), collapse = ", "),
+                                         if (length(parts) > 4) ", ...", " images): placed relative to each other by GPS"))
+   }
+   if (!is.null(r$colour))
+      say("colours (", r$colour$mode, "): gains from ", r$colour$gain_min, " to ", r$colour$gain_max,
+          if (r$colour$images_at_bounds > 0) paste0(" (", r$colour$images_at_bounds, " images at the limit 0.5 or 2: see color_gains.csv)"),
+          if (length(r$colour$vignetting_cameras)) paste0("; vignetting for ", length(r$colour$vignetting_cameras), " camera(s)"))
+   if (!is.null(r$parallel_epochs)) say("dates processed ", r$parallel_epochs, " at a time (", r$parallel_why, ")")
+   tab <- do.call(rbind, lapply(names(ep), function(e) {
+      x <- ep[[e]]
+      cam <- r$cameras$epochs[[e]]
+      data.frame(date = e, images = x$images, aligned = if (is.null(x$aligned)) NA else x$aligned,
+                 camera = if (length(cam)) paste(names(cam), collapse = "+") else "",
+                 minutes = if (is.null(x$minutes)) NA else x$minutes,
+                 tiled = if (is.null(x$tiled)) NA else x$tiled,
+                 status = if (is.null(x$status)) "not done" else x$status, stringsAsFactors = FALSE)
+   }))
+   if (length(unique(tab$camera)) < 2) tab$camera <- NULL
+   if (!any(tab$tiled %in% TRUE)) tab$tiled <- NULL
+   message(paste("   ", utils::capture.output(print(tab, row.names = FALSE)), collapse = "\n"))
+   if ("tiled" %in% names(tab))
+      say("tiled = TRUE: the memory was not enough to fuse the depth maps of the date at once; ODM fused them by ",
+          "parts (same depth maps, slower). More virtual memory (Windows page file) or RAM avoids it.")
+   invisible(r)
 }

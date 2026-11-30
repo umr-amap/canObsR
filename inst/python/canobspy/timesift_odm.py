@@ -415,6 +415,7 @@ def flights_report(path_in, folder_names=None, check_duplicates=True):
     generate_Mosa() would build it, EXIF date-time, GPS tags, identical copies elsewhere.
     Returns a list of dicts (one per image) and a list of dicts (one per folder).
     """
+    from .flights import parse_folder
     path_in = os.path.abspath(path_in)
     if folder_names is None:
         flights = sorted(d for d in os.listdir(path_in) if os.path.isdir(os.path.join(path_in, d)))
@@ -433,7 +434,7 @@ def flights_report(path_in, folder_names=None, check_duplicates=True):
                 rec = {'folder': flight, 'file': os.path.relpath(src, path_in),
                        'folder_date': m.group() if m else None,
                        'exif_datetime': dt, 'exif_day': dt[:10].replace(':', '') if dt else None,
-                       'gps': gps, 'duplicate_of': None}
+                       'gps': gps, 'camera': camera_of(src), 'duplicate_of': None}
                 if check_duplicates:
                     fp = _fingerprint(src)
                     if fp in seen:
@@ -470,20 +471,64 @@ def flights_report(path_in, folder_names=None, check_duplicates=True):
         n_nogps = sum(r['gps'] is False for r in im)
         if n_nogps:
             notes.append(f'{n_nogps} image(s) without GPS tags')
+        cams = {}
+        for r in im:
+            cams[r['camera']] = cams.get(r['camera'], 0) + 1
+        if len(cams) > 1:
+            notes.append(f'images of {len(cams)} cameras in one folder (one mosaic): ' +
+                         ', '.join(f'{c} ({n})' for c, n in sorted(cams.items(), key=lambda x: -x[1])))
+        pf = parse_folder(flight)
         folders.append({'folder': flight, 'folder_date': m.group() if m else None,
-                        'epoch': None if ignored else m.group(), 'n_images': len(im),
+                        'drone': pf['drone'],
+                        'camera': max(cams, key=cams.get) if cams else None,
+                        'epoch': None if ignored else pf['epoch'], 'n_images': len(im),
                         'exif_days': '; '.join(f'{k} ({n})' for k, n in sorted(d.items())),
                         'n_days': len(known), 'first_shot': times[0] if times else None,
                         'last_shot': times[-1] if times else None,
                         'n_duplicates': n_dup, 'n_no_gps': n_nogps,
                         'status': 'ok' if not notes else ('ignored' if ignored else 'check'),
                         'notes': '; '.join(notes)})
+    def add_note(f, note):
+        f['notes'] = '; '.join(x for x in (f['notes'], note) if x)
+        if f['status'] == 'ok':
+            f['status'] = 'check'
     epochs = [f['epoch'] for f in folders if f['epoch']]
     for f in folders:
         if f['epoch'] and epochs.count(f['epoch']) > 1:
-            f['notes'] = '; '.join(x for x in (f['notes'], 'other folder(s) with the same date: merged into one mosaic') if x)
-            f['status'] = 'check'
+            add_note(f, 'other folder(s) with the same date: merged into one mosaic')
+    # drone in the folder name ('RGB_20250115_M4E'): generate_mosaics() plans each drone in its own chunks; a folder
+    # without it is planned with the main drone. Warn when the camera does not match the name of the folder.
+    used = [f for f in folders if f['epoch'] and f['camera']]
+    by_drone = {}
+    for f in used:
+        by_drone.setdefault(f['drone'], {}).setdefault(f['camera'], []).append(f['folder'])
+    for drone, cams in by_drone.items():
+        if len(cams) < 2:
+            continue
+        main = max(cams, key=lambda c: len(cams[c]))
+        label = f'drone "{drone}"' if drone else 'no drone in the name'
+        for cam, flds in cams.items():
+            if cam == main:
+                continue
+            for f in used:
+                if f['folder'] in flds:
+                    add_note(f, f'camera {cam}, while the other folders with {label} have {main}: it will be planned '
+                                f'in the same chunks; to process it apart, put the drone at the end of the folder name '
+                                f'(e.g. {f["folder"]}_{_safe_name(cam)})')
+    cam_drones = {}
+    for f in used:
+        cam_drones.setdefault(f['camera'], set()).add(f['drone'])
+    for cam, drones in cam_drones.items():
+        if len(drones) > 1:
+            for f in used:
+                if f['camera'] == cam:
+                    add_note(f, f'the same camera ({cam}) appears under several drone names in the folder names '
+                                f'({", ".join(repr(d) for d in sorted(drones))}): planned as different drones')
     return images, folders
+
+
+def _safe_name(cam):
+    return re.sub(r'[^A-Za-z0-9]+', '', cam.split()[-1]) if cam else 'drone'
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1405,6 +1450,72 @@ def save_color_gains(path, gains, n_obs, models=None, cameras=None):
                         f',{corner[ch]:.4f},{side[ch]:.4f}\n')
 
 
+def exif_cameras(epochs, sample=3):
+    """Cameras (EXIF Make + Model) of the images: {'all': {camera: n images}, 'epochs': {epoch: {camera: n}}}.
+    A few images per flight folder are read (one camera per folder is assumed, checked by check_flights())."""
+    out = {'all': {}, 'epochs': {}}
+    for epoch, images in epochs.items():
+        by_dir = {}
+        for src, _ in images:
+            by_dir.setdefault(os.path.dirname(src), []).append(src)
+        cams = {}
+        for d, files in by_dir.items():
+            seen = [camera_of(f) for f in files[:sample]]
+            cam = max(set(seen), key=seen.count)
+            cams[cam] = cams.get(cam, 0) + len(files)
+        out['epochs'][epoch] = cams
+        for c, n in cams.items():
+            out['all'][c] = out['all'].get(c, 0) + n
+    return out
+
+
+def camera_of(path):
+    """'Make Model' of an image from its EXIF (e.g. 'Hasselblad L1D-20c', 'DJI M4E'), 'unknown' if absent."""
+    try:
+        from PIL import Image
+        with Image.open(path) as im:
+            e = im.getexif()
+            make, model = str(e.get(271, '')).strip('\x00 '), str(e.get(272, '')).strip('\x00 ')
+    except Exception:  # noqa: BLE001
+        return 'unknown'
+    if model.lower().startswith(make.lower()):
+        make = ''
+    return (make + ' ' + model).strip() or 'unknown'
+
+
+def sfm_report(block_dir, epochs):
+    """Parts of the SfM block (OpenSfM partial reconstructions): images in total and per epoch, largest first."""
+    parts = []
+    for rec in _read_json(os.path.join(block_dir, 'opensfm', 'reconstruction.json')):
+        per = {}
+        for s in rec.get('shots', {}):
+            e = epoch_of(s)
+            per[e] = per.get(e, 0) + 1
+        parts.append({'images': sum(per.values()), 'epochs': per})
+    parts.sort(key=lambda x: -x['images'])
+    return {'parts': parts}
+
+
+def _threads_of(options):
+    return int(options[options.index('--max-concurrency') + 1]) if '--max-concurrency' in options else None
+
+
+def _write_report(report, report_file, workdir):
+    """Writes the chunk report (JSON); tiling of the dense matching found in the ODM log of each epoch."""
+    if not report_file:
+        return
+    for e, r in report['epochs'].items():
+        lg = os.path.join(workdir, f'odm_{e}.log')
+        if os.path.isfile(lg):
+            r['tiled'] = bool(_file_contains(lg, [b'turn on tiling']))
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(report_file)), exist_ok=True)
+        with open(report_file, 'w', encoding='utf-8') as f:
+            json.dump(report, f, indent=1)
+    except OSError as e:
+        log(f'report not written ({e})')
+
+
 def color_corrections(block_dir, gains, vign):
     """{image stem: correction} for apply_gain(): gain, vignetting and the cameras needed to map the vignetting."""
     if gains is None:
@@ -1607,6 +1718,7 @@ def _timesift_odm_process(pathDIR,
                          overwrite=False,
                          keep_project=None,
                          clean_epochs=False,
+                         report_file=None,
                          tmp_dir=None,
                          n_cores='auto',
                          max_memory_gb='auto',
@@ -1639,6 +1751,8 @@ def _timesift_odm_process(pathDIR,
     :param bool overwrite: deletes existing ODM projects (block and epochs) before running. If False, a previous
         run with the same images and parameters is resumed (an error is raised if they differ).
     :param bool keep_project: keeps the ODM projects at the end (default: True if out_dir_project is given).
+    :param str report_file: JSON file written at the end (also after a failure): images and aligned images per
+        epoch, cameras, parts of the SfM block, colour calibration, epochs in parallel, time and tiling per epoch.
     :param bool clean_epochs: empties the project of each epoch as soon as its mosaic (and DSM) is copied: frees the
         disk during the run (point cloud, mesh, texture, colour-corrected images: tens of GB per epoch of a few
         hundred images). A marker keeps it skipped if the run is resumed.
@@ -1759,6 +1873,13 @@ def _timesift_odm_process(pathDIR,
     with open(params_path, 'w', encoding='utf-8') as f:
         json.dump(params, f, indent=1)
 
+    report = {'time': time.strftime('%Y-%m-%d %H:%M:%S'), 'epochs': {e: {'images': len(v)} for e, v in epochs.items()},
+              'threads': {'sfm': _threads_of(_with_threads(options, block_threads)), 'epochs': _threads_of(options)},
+              'cameras': exif_cameras(epochs)}
+    if len(report['cameras']['all']) > 1:
+        log('Cameras: ' + '; '.join(f'{c} ({n} images)' for c, n in report['cameras']['all'].items()) +
+            ' -> processed together; colour gains computed for all the images together, vignetting per camera')
+
     # 1. SfM on the multi-temporal block
     block_dir = os.path.join(workdir, BLOCK_NAME)
     sfm_done = os.path.join(block_dir, 'opensfm', 'undistorted', 'reconstruction.json')
@@ -1778,6 +1899,14 @@ def _timesift_odm_process(pathDIR,
     for epoch, images in epochs.items():
         n = sum(_stem(nm) in all_shots for _, nm in images)
         log(f'  epoch {epoch}: {n} / {len(images)} images aligned')
+        report['epochs'][epoch]['aligned'] = n
+    report['sfm'] = sfm_report(block_dir, epochs)
+    report['sfm']['minutes'] = round((t1 - t0) / 60, 1)
+    if len(report['sfm']['parts']) > 1:
+        big = [p_['images'] for p_ in report['sfm']['parts'] if p_['images'] >= 0.05 * len(all_shots)]
+        log(f'WARNING: the SfM block is in {len(report["sfm"]["parts"])} parts ({", ".join(map(str, big))} images for '
+            f'the largest), placed relative to each other by the GPS of the images (ODM): check the mosaics along '
+            f'the junctions')
 
     # 2. colour calibration on the tie points of the whole block
     gains = None
@@ -1789,6 +1918,11 @@ def _timesift_odm_process(pathDIR,
         save_color_gains(os.path.join(workdir, COLOR_FILE), g, n_obs, models, cams)
         gains = color_corrections(block_dir, g, vign)
         v = list(g.values())
+        lo, hi = min(min(x) for x in v), max(max(x) for x in v)
+        report['colour'] = {'mode': 'all dates together' if calibrate_col_by == 'chunk' else 'date by date',
+                            'images': len(v), 'gain_min': round(lo, 2), 'gain_max': round(hi, 2),
+                            'images_at_bounds': sum(min(x) <= 0.501 or max(x) >= 1.999 for x in v),
+                            'vignetting_cameras': sorted({_text(cam) for _, cam, _ in (models or [])})}
         log(f'Colour calibration ({"all dates together" if calibrate_col_by == "chunk" else "date by date"}): '
             f'{len(v)} images, gains from {min(min(x) for x in v):.2f} to {max(max(x) for x in v):.2f} '
             f'(details in {COLOR_FILE})')
@@ -1808,6 +1942,7 @@ def _timesift_odm_process(pathDIR,
     global PARALLEL_EPOCHS
     n_par, why_par = _parallel_epochs(parallel_epochs, epochs, downscale_factor_depth_map, max_memory_gb, n_cores,
                                    workdir)
+    report['parallel_epochs'], report['parallel_why'] = n_par, why_par
     from .resources import memory_budget
     _need, _budget = epoch_memory_gb(max(len(v) for v in epochs.values()), downscale_factor_depth_map), \
         memory_budget(max_memory_gb)
@@ -1934,6 +2069,7 @@ def _timesift_odm_process(pathDIR,
                 json.dump({'mosaic': out, 'time': time.strftime('%Y-%m-%d %H:%M:%S')}, f)
             log(f'Epoch {epoch}: project emptied, mosaic kept ({size / 1e9:.1f} GB freed)')
         log(f'Epoch {epoch} finished ({time.time() - te:.0f} s)')
+        report['epochs'][epoch].update(minutes=round((time.time() - te) / 60, 1), status='done')
         running.discard(epoch)
         return out
 
@@ -1962,11 +2098,15 @@ def _timesift_odm_process(pathDIR,
     PARALLEL_EPOCHS = 1
     if errors:
         timings_summary(workdir)
+        for e, err in errors.items():
+            report['epochs'][e].update(status='failed', error=str(err)[:500])
+        _write_report(report, report_file, workdir)
         raise TimeSiftError(f'{len(errors)} epoch(s) failed out of {len(epochs)} ({", ".join(errors)}); '
                             f'the {len(results)} others are done. ' + ' | '.join(str(v) for v in errors.values()))
 
     verify_projects(workdir, verbose=False)
     timings_summary(workdir)
+    _write_report(report, report_file, workdir)
     if not keep_project:
         shutil.rmtree(workdir, ignore_errors=True)
     log(f'Complete pipeline done in {time.time() - t0:.0f} s')

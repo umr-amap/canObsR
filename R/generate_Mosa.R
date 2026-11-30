@@ -57,6 +57,8 @@
 #'   server, it took 18.9 min with 50 threads and 2.8 min with 16 (133 images).
 #' @param clean_epochs ODM: empties the project of each date as soon as its mosaic is copied (frees the disk
 #'   during the chunk). `generate_mosaics()` sets it, unless `keep_projects = TRUE`.
+#' @param report_file character. ODM: JSON file written at the end of the chunk (cameras, images aligned per date,
+#'   parts of the SfM block, colour calibration, time per date); `generate_mosaics()` prints it.
 #' @param monitor_file character. ODM: CSV file where the use of the processors, RAM and GPU is recorded every 5 s
 #'   with the step that runs; a table per step is printed at the end (to find what limits the speed).
 #' @param crs character. Coordinate system of the orthomosaics, e.g. `"EPSG:32633"`. `"auto"` (default): the WGS 84 / UTM
@@ -168,7 +170,7 @@ generate_Mosa <- function(path_in, out_dir_ortho, out_dir_DEM = NULL, out_dir_pr
                        keypoint_limit = NULL, tiepoint_limit = 10000L,
                        calibrate_vignetting = TRUE, odm_gpu_fix = TRUE, n_cores = "auto",
                        max_memory_gb = "auto", monitor_file = NULL, parallel_epochs = "auto",
-                       sfm_cores = "auto", clean_epochs = FALSE) {
+                       sfm_cores = "auto", clean_epochs = FALSE, report_file = NULL) {
 
    engine <- match.arg(engine)
    if (is.null(keypoint_limit)) keypoint_limit <- if (engine == "odm") 10000L else 100000L
@@ -272,7 +274,8 @@ generate_Mosa <- function(path_in, out_dir_ortho, out_dir_DEM = NULL, out_dir_pr
                                   monitor_file = monitor_file,
                                   parallel_epochs = parallel_epochs,
                                   sfm_cores = sfm_cores,
-                                  clean_epochs = isTRUE(clean_epochs)
+                                  clean_epochs = isTRUE(clean_epochs),
+                                  report_file = report_file
                                   )
 
    # same format as the Metashape outputs: RGB, white background, resol_ref grid, crs
