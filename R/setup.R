@@ -225,9 +225,9 @@
 #'   `C:/canobs-miniforge3` if the Windows user folder contains spaces or accents.
 #' @param odm_path character. Path of ODM (`run.bat` of the Windows installer of ODM, `run.sh` of a native Linux
 #'   installation). Default: option `canobsR.odm_path`, environment variable `ODM_PATH`, `C:/ODM/run.bat`. ODM is
-#'   only needed by [generate_Mosa()] with `engine = "odm"`.
+#'   only needed by [generate_mosaics()] with `engine = "odm"`.
 #' @param metashape_wheel character. Path of a Metashape Python module (`.whl`) to install in the environment
-#'   (see [canobs_install_metashape()], which downloads it). Only needed by `generate_Mosa(engine = "metashape")`.
+#'   (see [canobs_install_metashape()], which downloads it). Only needed by `generate_mosaics(engine = "metashape")`.
 #' @param reinstall logical. Removes and recreates the Python environment.
 #' @param ask logical. Asks before installing Miniforge (default: in interactive sessions).
 #' @param ssl_verify character. Certificates used by conda for HTTPS. `"auto"` (default): the certificate store of
@@ -437,7 +437,7 @@ canobs_setup <- function(envname = "canobs", conda = "auto", conda_dir = NULL, o
    if (!isTRUE(st$ok)) todo <- c(todo, "AROSICS test failed (step 4): send the log to the developers")
    if (is.null(odm)) {
       todo <- c(todo, if (.is_windows()) "install ODM, needed to make mosaics:   canobsR::canobs_install_odm()"
-                      else "ODM, needed to make mosaics, runs with docker: generate_Mosa(..., odm_runner = \"docker\")")
+                      else "ODM, needed to make mosaics, runs with docker: generate_mosaics(..., odm_runner = \"docker\")")
    } else if (identical(gpu$status, "dummy_present")) {
       todo <- c(todo, paste0("ODM will not use the GPU: rename ", gpu$path, " to nvcuda.dll.odm_dummy (as administrator)"))
    }
@@ -474,12 +474,12 @@ canobs_setup <- function(envname = "canobs", conda = "auto", conda_dir = NULL, o
 
 .metashape_report <- function(v) {
    if (is.null(v$metashape)) {
-      .say("no", "Metashape module not installed: only needed by generate_Mosa(engine = \"metashape\") ",
+      .say("no", "Metashape module not installed: only needed by generate_mosaics(engine = \"metashape\") ",
            "(canobsR::canobs_install_metashape())")
    } else if (isTRUE(v$metashape_activated)) {
       .say("ok", "Metashape module ", v$metashape, ", licence activated")
    } else {
-      .say("ko", "Metashape module ", v$metashape, " installed, but NO ACTIVATED LICENCE: generate_Mosa(engine = ",
+      .say("ko", "Metashape module ", v$metashape, " installed, but NO ACTIVATED LICENCE: generate_mosaics(engine = ",
            "\"metashape\") will not work. With a Metashape Professional 2.x licence key: ",
            "canobsR::canobs_activate_metashape(\"<licence key>\")")
    }
@@ -488,7 +488,7 @@ canobs_setup <- function(envname = "canobs", conda = "auto", conda_dir = NULL, o
 #' Install the Python module of Agisoft Metashape
 #'
 #' @description
-#' Only needed by `generate_Mosa(engine = "metashape")`. Downloads the Python module of Metashape (a `.whl` file of
+#' Only needed by `generate_mosaics(engine = "metashape")`. Downloads the Python module of Metashape (a `.whl` file of
 #' <https://www.agisoft.com/downloads/installer/>), installs it in the Python environment of canobsR and checks
 #' that a licence is activated. The module needs a **Metashape Professional 2.x licence activated on the computer**
 #' (in the Metashape application: *Help > Activate product*); a 2.x licence works with every 2.x version, so the
@@ -539,7 +539,7 @@ canobs_install_metashape <- function(version = .metashape_tested, wheel = NULL) 
    saveRDS(cfg, .canobs_config_file())
    if (!isTRUE(v$metashape_activated)) .box(c(
       paste0("Metashape module ", v$metashape, " installed, but NO LICENCE IS ACTIVATED on this computer."),
-      "generate_Mosa(engine = \"metashape\") will not work until then (engine = \"odm\", the default, does not need it).",
+      "generate_mosaics(engine = \"metashape\") will not work until then (engine = \"odm\", the default, does not need it).",
       "With a Metashape Professional 2.x licence key:   canobsR::canobs_activate_metashape(\"XXXXX-XXXXX-XXXXX-XXXXX-XXXXX\")",
       "With a licence server (floating licence):        canobsR::canobs_activate_metashape(server = \"27000@my-server\")"))
    invisible(v$metashape)
@@ -548,7 +548,7 @@ canobs_install_metashape <- function(version = .metashape_tested, wheel = NULL) 
 #' Activate the Metashape licence for canobsR
 #'
 #' @description
-#' Activates Agisoft Metashape Professional on this computer, so that `generate_Mosa(engine = "metashape")` can
+#' Activates Agisoft Metashape Professional on this computer, so that `generate_mosaics(engine = "metashape")` can
 #' use the Python module installed by [canobs_install_metashape()]:
 #' * with a licence key (node-locked licence): the key is sent to the activation server of Agisoft (internet access
 #'   to agisoft.com needed); the activation is the same as in the Metashape application (*Help > Activate product*)
@@ -607,13 +607,13 @@ canobs_activate_metashape <- function(key = NULL, server = NULL) {
 .odm_tested <- "3.6.2"      # version of ODM used for the tests and defaults of canobsR (11/2026)
 
 .odm_missing_message <- function() {
-   .say("no", "ODM not found. It is the default photogrammetry engine: generate_Mosa() needs it to make mosaics.")
+   .say("no", "ODM not found. It is the default photogrammetry engine: generate_mosaics() needs it to make mosaics.")
    if (.is_windows()) {
       .say("info", "To install it (no administrator rights needed):")
       .say("info", "   canobsR::canobs_install_odm()            # ODM ", .odm_tested, " in C:/ODM, found automatically afterwards")
       .say("info", "Already installed elsewhere?  canobsR::canobs_setup(odm_path = \"D:/ODM/run.bat\")")
    } else {
-      .say("info", "On Linux and macOS, ODM runs with docker: generate_Mosa(..., odm_runner = \"docker\")",
+      .say("info", "On Linux and macOS, ODM runs with docker: generate_mosaics(..., odm_runner = \"docker\")",
            if (nzchar(Sys.which("docker"))) " (docker is installed)" else " (install docker first: https://docs.docker.com/get-docker/)")
       .say("info", "Native installation on Linux: canobsR::canobs_setup(odm_path = \"<ODM folder>/run.sh\")")
    }
@@ -669,7 +669,7 @@ canobs_activate_metashape <- function(key = NULL, server = NULL) {
 #' Downloads the Windows installer of [OpenDroneMap](https://opendronemap.org) (ODM), the default photogrammetry
 #' engine of canobsR, installs it without administrator rights, records it in the configuration of canobsR and
 #' checks whether it can use the NVIDIA GPU (see [canobs_setup()]). On Linux and macOS, ODM runs with docker
-#' (`generate_Mosa(..., odm_runner = "docker")`): this function only says so.
+#' (`generate_mosaics(..., odm_runner = "docker")`): this function only says so.
 #'
 #' @param dir character. Installation folder (no spaces or accents). Default `C:/ODM`, the folder of the installer.
 #' @param version character. Version of ODM. Default: the version used to test and set the defaults of canobsR.
@@ -702,7 +702,7 @@ canobs_install_odm <- function(dir = "C:/ODM", version = .odm_tested, reinstall 
    .odm_report(run, cfg$python, cfg$envdir)
    cfg$odm_path <- run
    saveRDS(cfg, .canobs_config_file())
-   .say("ok", "ODM recorded in the configuration of canobsR: generate_Mosa() will find it.")
+   .say("ok", "ODM recorded in the configuration of canobsR: generate_mosaics() will find it.")
    invisible(run)
 }
 
@@ -744,7 +744,7 @@ canobs_sitrep <- function() {
    odm <- .find_odm(cfg$odm_path)
    .say(if (is.null(odm)) "no" else "ok", "ODM: ", if (is.null(odm)) "not found" else paste(.odm_version(odm), odm))
    if (is.null(odm)) .say("info", if (.is_windows()) "   canobsR::canobs_install_odm() installs it" else
-                         "   with docker: generate_Mosa(..., odm_runner = \"docker\")")
+                         "   with docker: generate_mosaics(..., odm_runner = \"docker\")")
    pw <- tryCatch(.canobs_python(c("-c", "from canobspy.resources import power_warning; print(power_warning())"),
                                  echo = FALSE)$stdout, error = function(e) "")
    if (nzchar(trimws(pw))) .say("ko", trimws(pw))
@@ -764,4 +764,85 @@ canobs_sitrep <- function() {
                                             stdout = TRUE, stderr = FALSE), error = function(e) character(0))
    .say(if (length(gpu)) "ok" else "no", "NVIDIA GPU: ", if (length(gpu)) paste(gpu, collapse = "; ") else "none")
    invisible(cfg)
+}
+
+
+#' Uninstall what canobsR installed outside R
+#'
+#' @description
+#' Removes, after asking for each one, what [canobs_setup()] and its companions installed outside R:
+#' * the Python environment of canobsR (`canobs`, with canobspy's dependencies and the Metashape module);
+#' * Miniforge, only if it was installed by canobsR (in its own folder, see [canobs_setup()]);
+#' * OpenDroneMap, only if it was installed by [canobs_install_odm()] (Windows: its own uninstaller);
+#' * the configuration of canobsR (in the user folder; it also holds the logs of the installation).
+#'
+#' Nothing else is touched: a conda or an ODM that existed before is kept, as well as the mosaics and projects.
+#' The R package itself is removed with `remove.packages("canobsR")`, after this function.
+#'
+#' @param ask logical. Asks before each removal (default in interactive sessions). With `FALSE`, everything listed
+#'   above is removed.
+#' @param odm logical. Also proposes to uninstall ODM (when installed by canobsR).
+#'
+#' @return Invisibly, a named logical vector: what was removed.
+#' @export
+#'
+#' @examples
+#' \dontrun{
+#' canobsR::canobs_uninstall()
+#' remove.packages("canobsR")
+#' }
+canobs_uninstall <- function(ask = interactive(), odm = TRUE) {
+   cfg <- canobs_config()
+   if (is.null(cfg)) {
+      message("canobsR has no configuration on this computer: nothing to uninstall (remove.packages(\"canobsR\")).")
+      return(invisible(c(environment = FALSE, miniforge = FALSE, odm = FALSE, configuration = FALSE)))
+   }
+   yes <- function(q) if (!ask) TRUE else isTRUE(utils::askYesNo(q, default = FALSE))
+   done <- c(environment = FALSE, miniforge = FALSE, odm = FALSE, configuration = FALSE)
+   own_conda <- !is.null(cfg$conda) && any(vapply(c(.default_conda_dir(), "C:/canobs-miniforge3"), function(d)
+      startsWith(normalizePath(cfg$conda, winslash = "/", mustWork = FALSE), normalizePath(d, winslash = "/", mustWork = FALSE)),
+      TRUE))
+   conda_root <- if (own_conda) dirname(dirname(normalizePath(cfg$conda, winslash = "/", mustWork = FALSE))) else NULL
+   message("canobsR installed on this computer:")
+   if (!is.null(cfg$envdir)) message("  * Python environment: ", cfg$envdir)
+   if (own_conda) message("  * Miniforge (installed by canobsR): ", conda_root)
+   odm_dir <- if (!is.null(cfg$odm_path)) dirname(cfg$odm_path) else NULL
+   odm_unins <- if (!is.null(odm_dir) && .is_windows()) list.files(odm_dir, "^unins[0-9]+\\.exe$", full.names = TRUE) else character(0)
+   if (odm && length(odm_unins)) message("  * OpenDroneMap: ", odm_dir)
+   message("  * configuration and logs: ", .canobs_config_dir())
+
+   # 1. environment (inside Miniforge if it is removed too: then removed with it)
+   if (!is.null(cfg$envdir) && dir.exists(cfg$envdir) &&
+       yes(paste0("Remove the Python environment of canobsR (", cfg$envdir, ")?"))) {
+      ok <- tryCatch({ .run(cfg$conda, c("env", "remove", "-y", "-p", cfg$envdir), echo = "conda"); TRUE },
+                     error = function(e) FALSE)
+      if (!ok || dir.exists(cfg$envdir)) unlink(cfg$envdir, recursive = TRUE)
+      done[["environment"]] <- !dir.exists(cfg$envdir)
+      .say(if (done[["environment"]]) "ok" else "ko", "Python environment ", if (done[["environment"]]) "removed" else
+         paste0("not removed: delete ", cfg$envdir, " by hand"))
+   }
+   # 2. Miniforge installed by canobsR
+   if (own_conda && dir.exists(conda_root) && yes(paste0("Remove Miniforge, installed by canobsR (", conda_root, ")?"))) {
+      unins <- file.path(conda_root, "Uninstall-Miniforge3.exe")
+      if (.is_windows() && file.exists(unins)) try(system2(unins, "/S", wait = TRUE), silent = TRUE)
+      if (dir.exists(conda_root)) unlink(conda_root, recursive = TRUE)
+      done[["miniforge"]] <- !dir.exists(conda_root)
+      .say(if (done[["miniforge"]]) "ok" else "ko", "Miniforge ", if (done[["miniforge"]]) "removed" else
+         paste0("not removed: delete ", conda_root, " by hand"))
+   }
+   # 3. ODM (Windows installer of canobs_install_odm(): its uninstaller)
+   if (odm && length(odm_unins) && yes(paste0("Uninstall OpenDroneMap (", odm_dir, ")?"))) {
+      try(system2(odm_unins[1], c("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"), wait = TRUE), silent = TRUE)
+      done[["odm"]] <- !file.exists(cfg$odm_path)
+      .say(if (done[["odm"]]) "ok" else "ko", "OpenDroneMap ", if (done[["odm"]]) "uninstalled" else
+         paste0("not uninstalled: Windows Settings > Apps, or ", odm_unins[1]))
+   }
+   # 4. configuration
+   if (yes(paste0("Remove the configuration of canobsR (", .canobs_config_dir(), ")?"))) {
+      unlink(.canobs_config_dir(), recursive = TRUE)
+      done[["configuration"]] <- !dir.exists(.canobs_config_dir())
+      .say("ok", "configuration removed")
+   }
+   message("Last step, if wanted: remove.packages(\"canobsR\") (in a new R session).")
+   invisible(done)
 }

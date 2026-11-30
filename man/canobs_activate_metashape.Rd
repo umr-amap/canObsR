@@ -15,7 +15,7 @@ canobs_activate_metashape(key = NULL, server = NULL)
 Invisibly, TRUE if a licence is usable.
 }
 \description{
-Activates Agisoft Metashape Professional on this computer, so that \code{generate_Mosa(engine = "metashape")} can
+Activates Agisoft Metashape Professional on this computer, so that \code{generate_mosaics(engine = "metashape")} can
 use the Python module installed by \code{\link[=canobs_install_metashape]{canobs_install_metashape()}}:
 \itemize{
 \item with a licence key (node-locked licence): the key is sent to the activation server of Agisoft (internet access

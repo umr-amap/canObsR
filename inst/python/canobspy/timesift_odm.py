@@ -46,7 +46,7 @@ except ImportError:                                  # run as a script
     from flights import epoch_of_folder
 
 IMG_EXT = ('.jpg', '.jpeg', '.png', '.tif', '.tiff')
-DATE_PATTERN = r'\d{4}(0[1-9]|1[0-2])([0-2][0-9]|3[01])?'
+DATE_PATTERN = r'\d{4}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])'
 BLOCK_NAME = 'timesift_block'
 SEP = '__'                      # separator between the epoch and the original image name
 RESERVED = {BLOCK_NAME, 'time-sift-block'}
@@ -331,7 +331,7 @@ def list_epochs(path_in, group_by_flight=False, folder_names=None, check_dates=T
     Lists the images of each epoch.
 
     Each sub-folder of path_in is a flight (images are searched recursively in it). An epoch is a date
-    (YYYYMMDD or YYYYMM found in the flight folder name, default) or a flight (group_by_flight).
+    (YYYYMMDD found in the flight folder name, default) or a flight (group_by_flight).
     Without group_by_flight, sub-folders without a date in their name are ignored (with a warning).
 
     The folder defines the epoch: all its images make one mosaic, whatever their EXIF dates (a flight can be
@@ -1728,7 +1728,7 @@ def _timesift_odm_process(pathDIR,
     """
     Complete Time-SIFT process with ODM: one orthomosaic (and optionally one DSM) per date or per flight.
 
-    :param str pathDIR: folder with one sub-folder per flight (date as YYYYMMDD or YYYYMM in the folder name).
+    :param str pathDIR: folder with one sub-folder per flight (date as YYYYMMDD in the folder name).
     :param str out_dir_ortho: folder where the orthomosaics are saved.
     :param str out_dir_DEM: folder where the DSMs are saved (None: no DSM).
     :param str out_dir_project: folder of the ODM projects (working directory). Default: <out_dir_ortho>/_odm_timesift_.

@@ -11,7 +11,8 @@ A data.frame: \code{name}, \code{formula} (R, G, B: digital numbers of the bands
 e.g. g = G / (R + G + B)) and \code{reference}.
 }
 \description{
-RGB spectral indices available in aggregate_mosaics()
+GCC, RCC, BCC, ExG, ExR, ExGR, GLI, VARI, NGRDI, NDYI, MGRVI, RGBVI, TGI, CIVE, VEG, BI and SAT (see the section
+Indices of \code{\link[=aggregate_mosaics]{aggregate_mosaics()}} for the formulas and references).
 }
 \examples{
 \dontrun{

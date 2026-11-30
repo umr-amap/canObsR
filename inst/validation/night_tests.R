@@ -1,5 +1,5 @@
 # =====================================================================================================
-# Overnight tests: final settings of generate_Mosa(engine = "odm"), compared with Metashape
+# Overnight tests: final settings of canobsR:::.timesift_chunk(engine = "odm"), compared with Metashape
 # =====================================================================================================
 # Questions:
 #   1. how many keypoints per image for ODM? 100 000 (= Metashape) took 16 h of alignment in benchmark3;
@@ -47,7 +47,7 @@ use_condaenv("C:/ProgramData/miniconda3/envs/arosics", required = TRUE)
 log_line("canobsR ", as.character(packageVersion("canobsR", lib.loc = lib_dev)), " - start, stop_by ", format(stop_by))
 dummy <- "C:/ODM/SuperBuild/install/bin/nvcuda.dll"
 log_line("GPU: dummy nvcuda.dll next to OpenMVS: ", if (file.exists(dummy) && file.size(dummy) < 1e6)
-         "PRESENT (generate_Mosa() will rename it)" else "absent (OpenMVS uses the GPU)")
+         "PRESENT (canobsR:::.timesift_chunk() will rename it)" else "absent (OpenMVS uses the GPU)")
 free_gb <- function() {
    x <- suppressWarnings(system('wmic logicaldisk where "DeviceID=\'D:\'" get FreeSpace /value', intern = TRUE))
    as.numeric(sub(".*=", "", grep("FreeSpace=", x, value = TRUE))) / 1e9

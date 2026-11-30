@@ -47,7 +47,7 @@ D:/bouamir/                          one folder per site
 
 Rules of the flight folder names:
 
-* **Date**: `YYYYMMDD` (or `YYYYMM` for monthly series) anywhere in the name; the prefix (`RGB`, `MS`, the site
+* **Date**: `YYYYMMDD` anywhere in the name; the prefix (`RGB`, `MS`, the site
   name...) is free. The date of the folder is the date of the mosaic, whatever the EXIF dates of the images (a
   flight interrupted by rain and finished the next day stays one mosaic).
 * **Drone**: what follows the date names the drone (`_Matrice4E`, `_M3T`...). **No suffix = the main drone of the
@@ -67,9 +67,39 @@ chk$folders[chk$folders$status != "ok", ]
 ```
 
 `check_flights()` reads the EXIF of all the images and points out, per folder, images taken on another day than the
-folder date, images without GPS position, and images found twice (in two folders, for example). It changes nothing.
+folder date, images without GPS position, and images found twice (in two folders, for example). It also reads the
+camera of the images (`chk$cameras`), and warns when a folder named as the main drone holds another camera than the
+other folders: it would be processed in the same chunks (add the drone at the end of its name to process it apart).
+It changes nothing.
 
-## 3. Make the mosaics
+## 3. Settings for this computer
+
+The best settings depend on the computer (processors, memory, GPU, free disk) and on the data (number of dates,
+images per date). `suggest_settings()` measures both, estimates the time, memory and disk needed for several chunk
+sizes, with low and high bounds, and suggests the settings:
+
+```{r}
+s <- suggest_settings(flights_dir, out_dir = "D:/bouamir/2_mosaics")
+```
+
+```
+COMPUTER  28 processors, one core 0.62 s (verzy 1.72, recent laptop 0.63; lower is faster)
+          RAM 34 GB (17 free, 14 for ODM), virtual memory 41 GB; GPU NVIDIA RTX 2000 Ada (8 GB)
+          disk: 63 GB free in D:/bouamir/2_mosaics
+DATA      3 flights, 3 dates, 133 images; megapixels 20
+ESTIMATES (ODM, quality "default"; hours per chunk of the largest drone, days for the whole series)
+    dates chunks images hours/chunk days/series disk GB RAM SfM RAM date dates tiled fits
+        3      1    133 1 (0.8-1.4)   0 (0-0.1)      36       9       19           0  yes <--
+SETTINGS  generate_mosaics(flights_dir, out_dir, settings = <this object>) or:
+          chunk_size = 3, downscale_factor_depth_map = 2, n_cores = "auto", parallel_epochs = "auto", ...
+```
+
+The estimates come from a model fitted on the measures of the package on a laptop and a server (from 133 to 5115
+images per chunk): take them as orders of magnitude. The notes explain what limits the computer (disk, memory,
+time) and what to do. The object can be given to `generate_mosaics(..., settings = s)`: its settings are used for
+what is not given in the call.
+
+## 4. Make the mosaics
 
 ```{r}
 out_dir <- "D:/bouamir/2_mosaics"
@@ -119,7 +149,7 @@ settings.json   settings of the series (engine, resolution, crs, ...)
 logs/           full output of each chunk
 ```
 
-## 4. Interruptions, errors, new flights: run the same command again
+## 5. Interruptions, errors, new flights: run the same command again
 
 ```{r}
 generate_mosaics(flights_dir, out_dir)
@@ -135,7 +165,7 @@ generate_mosaics(flights_dir, out_dir)
 The settings of the series (resolution, crs, ...) are saved at the first run; a later run with other settings warns
 that the mosaics already made keep the previous ones (`overwrite = TRUE` makes them again).
 
-## 5. Chunks: plan them, check them, change them
+## 6. Chunks: plan them, check them, change them
 
 ### What a chunk changes
 
@@ -225,14 +255,14 @@ A single new date makes a chunk of one date: its mosaic is made and aligned like
 consistency of Time-SIFT with other dates. For a series that grows by one flight at a time, it is better to wait
 for a few new dates (3 to 5) before running `generate_mosaics()` again.
 
-## 6. Large sites on one computer
+## 7. Large sites on one computer
 
 * **Disk space**: the images are never copied by default. ODM needs them in its project folder: they are
   *hard-linked* there (no disk space used) when the project folder (`out_dir/projects`, or the option
   `project_dir`) is **on the same disk as the images**; otherwise they are copied, one chunk at a time. During a
-  chunk, the project holds the SfM block of all its dates (about 55 MB per image, until the end of the chunk) and the
-  dates being processed (about 0.2 GB per image: colour-corrected images, depth maps, point cloud, mesh); each date
-  is emptied as soon as its mosaic is made, and the project is deleted at the end of the chunk (`keep_projects =
+  chunk, the project holds the SfM block of all its dates (about 45 MB per image, until the end of the chunk) and the
+  dates being processed (about 0.35 GB per image with the default depth maps: colour-corrected images, depth maps,
+  point cloud, mesh; measured on 5115 images of 20 Mpx); each date is emptied as soon as its mosaic is made, and the project is deleted at the end of the chunk (`keep_projects =
   TRUE` keeps everything). Before each chunk, `generate_mosaics()` prints the disk it needs and stops if it is not
   free; the dates processed at the same time are limited by the free disk too. With `monitor = TRUE`, the free
   space is recorded every 5 s (`logs/resources_<chunk>.csv`).
@@ -275,7 +305,21 @@ for a few new dates (3 to 5) before running `generate_mosaics()` again.
 * **Some chunks only**: `chunks = c("chunk_001", "chunk_002")`, for example to share the work between computers
   (same `out_dir` on a shared disk is not advised: give each computer its own `out_dir`).
 
-## 7. Engines and advanced options
+## 8. Servers
+
+* **Disks**: give the processing a disk with space (`tmp_dir`, `stage_dir`, `out_dir`, `project_dir`): the system
+  disk of a server is often small, and Windows also needs free space there.
+* **Virtual memory (Windows)**: when the depth maps of a date do not fit in memory to be fused at once, ODM fuses
+  them by parts: the same depth maps, but about 1.5 h more per date of 500 images on our server. Windows refuses
+  memory beyond the RAM plus its page file: a large page file on a disk with space (ask the administrator) lets ODM
+  fuse in one go. `suggest_settings()` predicts the dates fused by parts.
+* **Power plan (Windows Server)**: the plan "High performance" is advised; `canobs_sitrep()` notes when a computer
+  without battery uses the "Balanced" plan.
+* **Many slow cores**: the cores of a server are often slower than those of a recent laptop, and several steps of
+  ODM use few of them: a server gains by its memory (several dates at the same time, larger dates) more than by its
+  processors. Two computers can share a series: the same `plan.csv` in the `out_dir` of each, and `chunks = ...`.
+
+## 9. Engines and advanced options
 
 `engine = "odm"` (default) is free and runs on Windows, Linux (docker or native) and macOS (docker).
 `engine = "metashape"` needs a licence (`canobs_install_metashape()`). Both chains are set to give comparable
@@ -290,5 +334,5 @@ generate_mosaics(flights_dir, out_dir, keep_dem = TRUE, tmp_dir = "E:/tmp",
                  chunk_size = 8, keypoint_limit = 20000, calibrate_col_by = "date")
 ```
 
-A misspelt option is an error, not silently ignored. `generate_Mosa()` processes a single chunk (the folders given
-in `folder_names`) and is what `generate_mosaics()` runs for each chunk.
+A misspelt option is an error, not silently ignored. All the options and their default values are listed in
+`?generate_mosaics`.

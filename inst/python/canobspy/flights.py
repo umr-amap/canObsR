@@ -4,13 +4,13 @@ Flight folders of a canobs site and their epochs.
 A site folder (flights_dir) contains one sub-folder per flight, named <prefix>_<YYYYMMDD>[_<drone>], e.g.
     RGB_20250101               flight of the main drone of the site on 1 January 2025
     RGB_20250115_Matrice4E     flight of another drone (Matrice 4E) on 15 January 2025
-The date may also be YYYYMM (monthly series). The epoch, which names the mosaic, is the date, followed by the drone
+The epoch, which names the mosaic, is the date, followed by the drone
 when there is one: "20250101", "20250115_Matrice4E". Two drones flown on the same day therefore give two mosaics.
 """
 import os
 import re
 
-DATE_PATTERN = r'\d{4}(0[1-9]|1[0-2])([0-2][0-9]|3[01])?'
+DATE_PATTERN = r'\d{4}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])'
 IMG_EXT = ('.jpg', '.jpeg', '.tif', '.tiff', '.png', '.dng')
 RESERVED = {'timesift_block', 'time-sift-block'}
 

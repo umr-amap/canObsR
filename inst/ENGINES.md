@@ -1,8 +1,8 @@
-# `generate_Mosa()` : chaînes Metashape et OpenDroneMap — convergences et différences
+# `generate_mosaics()` : chaînes Metashape et OpenDroneMap — convergences et différences
 
 canobsR 0.0.0.9012 — ODM 3.6.2 (OpenSfM, OpenMVS, mvs-texturing), API Python de Metashape 2.x.
 
-Ce document décrit, étape par étape, ce que fait chacune des deux chaînes de `generate_Mosa()`
+Ce document décrit, étape par étape, ce que fait chacune des deux chaînes de `generate_mosaics()`
 (`engine = "metashape"` et `engine = "odm"`), ce qui est identique, ce qui a été aligné, et ce qui reste
 différent parce que les deux logiciels n'utilisent pas les mêmes algorithmes. Les affirmations sur ODM
 viennent de la lecture du code d'ODM 3.6.2 et d'OpenSfM, et des journaux d'exécution sur les données de test
@@ -196,7 +196,7 @@ Sur un couvert forestier, une surface plus grossière pourrait déplacer ou éta
 l'orthomosaïque. Testé le 24/11/2026 (projet à 10 000 points, ODM relancé à partir du maillage) : 1 et 4 millions
 de sommets ne rapprochent pas ODM de Metashape (écart local 40,3 et 40,2 cm contre 38,5 cm à 200 000 sommets ;
 co-registration entre dates 2,41 et 2,46 cm contre 2,34 cm), pour 68 et 196 min de calcul supplémentaire. La
-valeur par défaut d'ODM (200 000 sommets) est donc gardée. Avec `generate_Mosa(odm_args = c("--mesh-size", "2000000"))`, seuls le maillage, la texture et
+valeur par défaut d'ODM (200 000 sommets) est donc gardée. Avec `generate_mosaics(odm_args = c("--mesh-size", "2000000"))`, seuls le maillage, la texture et
 l'orthomosaïque sont recalculés sur un projet existant.
 
 `from_mesh = TRUE` : Metashape construit un maillage 3D à partir du nuage dense et projette l'orthomosaïque
@@ -333,7 +333,7 @@ Elles tiennent aux algorithmes des deux logiciels et ne peuvent pas être régl�
 
 ## 7. Correspondance des paramètres
 
-| `generate_Mosa()` | Metashape (API Python) | ODM |
+| `generate_mosaics()` | Metashape (API Python) | ODM |
 |---|---|---|
 | `downscale_factor_alignement` = 1 | `matchPhotos(downscale = 1)` | `--feature-quality ultra` (≤ 4480 px) |
 | `keypoint_limit` (NULL : 100000 Metashape, 10000 ODM) | `matchPhotos(keypoint_limit)` | `--min-num-features` |

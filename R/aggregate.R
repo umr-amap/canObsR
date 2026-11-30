@@ -1,5 +1,9 @@
 #' RGB spectral indices available in aggregate_mosaics()
 #'
+#' @description
+#' GCC, RCC, BCC, ExG, ExR, ExGR, GLI, VARI, NGRDI, NDYI, MGRVI, RGBVI, TGI, CIVE, VEG, BI and SAT (see the section
+#' Indices of [aggregate_mosaics()] for the formulas and references).
+#'
 #' @return A data.frame: `name`, `formula` (R, G, B: digital numbers of the bands; r, g, b: chromatic coordinates,
 #'   e.g. g = G / (R + G + B)) and `reference`.
 #' @export
@@ -32,11 +36,35 @@ rgb_indices <- function() {
 #' * Output: `out_dir/<mosaic name>_50cm.tif` (`_1m` for 1 m, etc.), float32, one band per variable, named (`R`,
 #'   `G`, `B`, `GCC`, ...). Mosaics already done are skipped: the function can be run again after new dates.
 #'
+#' @section Indices:
+#' Available indices (`rgb_indices()` gives the same table). R, G, B: values of the bands; r, g, b: chromatic
+#' coordinates (r = R / (R + G + B), etc.).
+#'
+#' | Name | Formula | Reference |
+#' |---|---|---|
+#' | `GCC` | G / (R + G + B) | Richardson et al. 2007 |
+#' | `RCC` | R / (R + G + B) | Richardson et al. 2007 |
+#' | `BCC` | B / (R + G + B) | Richardson et al. 2007 |
+#' | `ExG` | 2g - r - b (chromatic coordinates) | Woebbecke et al. 1995 |
+#' | `ExR` | 1.4r - g (chromatic coordinates) | Meyer et al. 1998 |
+#' | `ExGR` | ExG - ExR | Meyer & Neto 2008 |
+#' | `GLI` | (2G - R - B) / (2G + R + B) | Louhaichi et al. 2001 |
+#' | `VARI` | (G - R) / (G + R - B), bounded to [-1, 1] | Gitelson et al. 2002 |
+#' | `NGRDI` | (G - R) / (G + R) | Tucker 1979 |
+#' | `NDYI` | (G - B) / (G + B) | Sulik & Long 2016 |
+#' | `MGRVI` | (G^2 - R^2) / (G^2 + R^2) | Bendig et al. 2015 |
+#' | `RGBVI` | (G^2 - R B) / (G^2 + R B) | Bendig et al. 2015 |
+#' | `TGI` | G - 0.39 R - 0.61 B | Hunt et al. 2013 |
+#' | `CIVE` | 0.441 R - 0.811 G + 0.385 B + 18.787 | Kataoka et al. 2003 |
+#' | `VEG` | G / (R^0.667 B^0.333) | Hague et al. 2006 |
+#' | `BI` | sqrt((R^2 + G^2 + B^2) / 3) | brightness |
+#' | `SAT` | (max - min) / max of R, G, B | saturation (HSV) |
+#'
 #' @param mosaics_dir character. Folder of the mosaics.
 #' @param out_dir character. Output folder.
 #' @param resolution numeric. Pixel size of the outputs, in metres.
-#' @param indices character. Indices to add after R, G and B, e.g. `c("GCC", "VARI")`; `"all"` for all of them;
-#'   NULL (default) for R, G, B only.
+#' @param indices character. Indices to add after R, G and B, e.g. `c("GCC", "VARI")` (names and formulas: section
+#'   Indices below), `"all"` for all of them; NULL (default) for R, G, B only.
 #' @param ... Advanced options (an unknown name is an error): `common_extent` (TRUE), `min_coverage` (0.5: minimum
 #'   fraction of a cell covered by mosaic pixels), `background` (c(255, 0): values of the background in the 3 bands),
 #'   `overwrite` (FALSE), `epochs` (names of the mosaics to process), `suffix` (default "50cm" for 0.5 m).

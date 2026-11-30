@@ -7,7 +7,6 @@ template:
   includes:
     in_header: pkgdown/custom.css
     after_body: pkgdown/footer.html
-    before_body: pkgdown/home.html
 
 development:
   mode: auto
@@ -17,6 +16,16 @@ navbar:
   structure:
     left:  [articles, reference]
     right: [search, github, lightswitch]
+
+articles:
+- title: Tutorials
+  navbar: ~
+  contents:
+  - Installation-guide
+  - Generate-orthomosaics
+  - Align-orthomosaics
+  - Aggregate-mosaics
+  - canobspy-python
 
 reference:
 - title: Installation
@@ -28,12 +37,15 @@ reference:
   - canobs_check_odm_gpu
   - canobs_install_metashape
   - canobs_activate_metashape
-- title: Orthomosaics (Time-SIFT)
+  - canobs_uninstall
+- title: Before processing
   contents:
   - check_flights
+  - suggest_settings
   - plan_mosaics
+- title: Orthomosaics (Time-SIFT)
+  contents:
   - generate_mosaics
-  - generate_Mosa
   - check_odm_epochs
 - title: Co-registration
   contents:

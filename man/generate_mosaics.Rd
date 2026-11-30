@@ -44,26 +44,8 @@ manages its processors itself.}
 \item{settings}{the result of \code{\link[=suggest_settings]{suggest_settings()}} (or a list of options): its settings are used for the
 arguments and options not given in the call.}
 
-\item{...}{Advanced options (an unknown name is an error):
-\itemize{
-\item plan (used when the plan is made, see \code{\link[=plan_mosaics]{plan_mosaics()}}): \code{chunk_size} (10), \code{split_drones} (TRUE),
-\code{order} ("random"), \code{seed} (1);
-\item run: \code{chunks} (ids of the chunks to process, default all), \code{on_error} ("continue" or "stop"),
-\code{keep_projects} (FALSE), \code{project_dir} (folder of the photogrammetric projects, default \code{out_dir/projects};
-on the disk of the images for hard links), \code{stage_dir} (NULL: if given, the images of each chunk are first
-copied there (image files only), with its project; they are deleted once the chunk is done: for images on a
-network drive), \code{site_name} ("",
-prefix of the file names), \code{overwrite} (FALSE: TRUE makes again the mosaics already made);
-\item photogrammetry, see \code{\link[=generate_Mosa]{generate_Mosa()}}: \code{keypoint_limit} (ODM 10000, Metashape 100000), \code{tiepoint_limit},
-\code{calibrate_col}, \code{calibrate_col_by}, \code{calibrate_vignetting}, \code{from_mesh}, \code{downscale_factor_alignement},
-\code{downscale_factor_depth_map}, \code{data_type}, \code{sun_sensor}, \code{check_dates}, \code{odm_path}, \code{odm_runner},
-\code{odm_args}, \code{odm_gpu_fix};
-\item resources: \code{max_memory_gb} (memory ODM may use, for \code{n_cores = "auto"}; default 75 \% of the RAM),
-\code{monitor} (FALSE: TRUE records the use of the processors, RAM and GPU every 5 s in
-\verb{logs/resources_<chunk>.csv}, and prints a table per step of ODM), \code{parallel_epochs} ("auto": dates of a
-chunk processed at the same time after its SfM, as many as the free memory allows, see \code{\link[=generate_Mosa]{generate_Mosa()}}),
-\code{sfm_cores} (threads of the SfM block, "auto" or an integer, see \code{\link[=generate_Mosa]{generate_Mosa()}}).
-}}
+\item{...}{Advanced options, by name (an unknown name is an error); all have a default value, listed in the
+sections below: plan of the chunks, run, photogrammetry, resources.}
 }
 \value{
 Invisibly, the journal (data.frame, one row per epoch: \code{chunk}, \code{epoch}, \code{status}, \code{started}, \code{minutes},
@@ -91,6 +73,101 @@ time. Each project is deleted once its mosaics are made (option \code{keep_proje
 Output folder: \verb{orthomosaics/} (one GeoTIFF per epoch, e.g. \verb{20250101.tif}, \verb{20250115_Matrice4E.tif}),
 \verb{dem/} (if \code{keep_dem}), \code{plan.csv}, \code{journal.csv}, \code{settings.json}, \verb{logs/}, \verb{projects/} (during processing).
 }
+\section{Options of the plan}{
+
+Used when the plan is made (first run, see \code{\link[=plan_mosaics]{plan_mosaics()}}):
+\itemize{
+\item \code{chunk_size} (10): largest number of dates per chunk; the chunks of a drone have even sizes;
+\item \code{split_drones} (TRUE): one drone per chunk (drone = end of the folder name);
+\item \code{order} ("random"): \code{"random"} spreads the dates of each chunk over the whole series, \code{"chronological"} makes
+chunks of consecutive dates;
+\item \code{seed} (1): seed of the random order (the same plan for the same seed).
+}
+}
+
+\section{Options of the run}{
+
+\itemize{
+\item \code{chunks} (NULL: all): ids of the chunks to process, e.g. \code{c("chunk_001", "chunk_002")};
+\item \code{on_error} ("continue"): a failed chunk is recorded and the next one starts; \code{"stop"} stops;
+\item \code{keep_projects} (FALSE): keeps the photogrammetric projects (otherwise each date is emptied as soon as its
+mosaic is made, and the project deleted at the end of the chunk);
+\item \code{project_dir} (\code{out_dir/projects}): folder of the photogrammetric projects; on the disk of the images, they are
+hard-linked instead of copied;
+\item \code{stage_dir} (NULL): local folder where the images of each chunk are copied (image files only) and processed,
+then deleted when the chunk is done: for images on a network drive;
+\item \code{site_name} (""): prefix of the file names, e.g. \code{"MBALMAYO"} gives \code{MBALMAYO_20250115.tif};
+\item \code{overwrite} (FALSE): TRUE makes again the mosaics already made.
+}
+}
+
+\section{Photogrammetry options}{
+
+The two engines are set to do the same processing as far as possible (same images and dates, same number of
+keypoints, depth maps at the same image resolution, colour calibration on the same tie points); the remaining
+differences come from the software (see \code{system.file("ENGINES.md", package = "canobsR")}, in French).
+\itemize{
+\item \code{downscale_factor_depth_map} (2): size of the depth maps: 1 (images at full size), 2 (half size: Metashape
+"High", ODM "ultra"), 4 (quarter: 2 to 3 times faster, 4 times less memory, less detail in the 3D surface),
+8, 16;
+\item \code{downscale_factor_alignement} (1): size of the images for the alignment (keypoints): 0 (highest), 1 (full size),
+2, 4, 8;
+\item \code{keypoint_limit} (NULL: 10000 for ODM, 100000 for Metashape): keypoints per image for the alignment. On the test
+data, the co-registration between dates was the same with 10000 or 100000 keypoints (2.2-2.3 cm);
+\item \code{tiepoint_limit} (10000): Metashape only, tie points kept per image;
+\item \code{calibrate_col} (TRUE): one gain per image and colour channel so that the tie points have the same colour in
+all the images where they are seen (brightness and white balance), see \code{color_gains.csv};
+\item \code{calibrate_col_by} ("chunk"): \code{"chunk"}: all the images of all the dates together (colours harmonised inside
+and between the mosaics; part of the real changes between dates can be reduced); \code{"date"}: the images of each
+date together (the colour level of each date is kept);
+\item \code{calibrate_vignetting} (TRUE): ODM, with \code{calibrate_col}: also corrects the vignetting, per camera;
+\item \code{from_mesh} (FALSE): orthomosaics projected on the mesh instead of the elevation model (ODM: full 3D mesh);
+\item \code{data_type} ("RGB"), \code{sun_sensor} (FALSE): Metashape only, \code{"MS"} for multispectral images and calibration with
+the sun sensor;
+\item \code{check_dates} (TRUE): reports the folders whose images were taken on another day than the folder date
+(information only);
+\item \code{odm_path} (NULL): ODM launcher (\code{run.bat} on Windows, \code{run.sh} on Linux), image name with docker, image file
+with apptainer. Default: found by \code{\link[=canobs_setup]{canobs_setup()}};
+\item \code{odm_runner} ("native"): \code{"native"}, \code{"docker"} or \code{"apptainer"} (clusters);
+\item \code{odm_args} (NULL): other options passed to ODM, e.g. \code{c("--matcher-neighbors", "16")};
+\item \code{odm_gpu_fix} (TRUE): Windows, renames the dummy \code{nvcuda.dll} of the ODM installer that hides the NVIDIA GPU.
+}
+}
+
+\section{Options for the resources}{
+
+\itemize{
+\item \code{max_memory_gb} ("auto": 75 \% of the RAM, within the free memory): memory ODM may use, for the automatic choices;
+\item \code{parallel_epochs} ("auto"): dates of a chunk processed at the same time after its SfM, each with a share of the
+threads: as many as the free memory allows (about 3 GB + 0.27 GB per image of the largest date, depth maps at
+half size), at most one per 8 processors, one per 1.5 GB of GPU memory, and as the free disk allows;
+\item \code{sfm_cores} ("auto"): threads of the SfM block, at most 16 (the matching of OpenSfM slows down beyond: on a
+64-thread server, 18.9 min with 50 threads, 2.8 min with 16); an integer can only lower it;
+\item \code{monitor} (FALSE): TRUE records the use of the processors, RAM, GPU and disk every 5 s in
+\verb{logs/resources_<chunk>.csv}, and prints a table per step of ODM.
+}
+}
+
+\section{ODM}{
+
+\itemize{
+\item only RGB images are handled for now;
+\item the folder defines the date: all the images of a folder make one mosaic, even if some were taken on another
+day (see \code{\link[=check_flights]{check_flights()}}); an error is raised if the same image file is found twice;
+\item after the SfM of the chunk, each date is processed in its own ODM project (dense matching, mesh, texture,
+orthophoto), checked to contain only the images of its date (see \code{\link[=check_odm_epochs]{check_odm_epochs()}});
+\item when the depth maps of a date do not fit in memory to be fused at once, ODM fuses them by parts (same depth maps,
+slower); a larger Windows page file avoids it;
+\item the orthomosaics have the format of Metashape: 3 bands (RGB), white (255) background, pixel size \code{resolution},
+coordinate system \code{crs};
+\item a summary is printed after each chunk (cameras, images aligned per date, parts of the SfM block, colours, time
+per date), from \verb{logs/report_<chunk>.json}.
+}
+
+The Time-SIFT method: Feurer D., Vinatier F. (2018), ISPRS Journal of Photogrammetry and Remote Sensing 146,
+495-506, \doi{10.1016/j.isprsjprs.2018.10.016}.
+}
+
 \examples{
 \dontrun{
 generate_mosaics("D:/bouamir/1_flights", "D:/bouamir/2_mosaics")

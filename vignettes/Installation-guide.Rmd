@@ -28,8 +28,8 @@ packages `terra` and `sf`, nor with other Python installations of your computer.
 | R package canobsR | everything | `remotes::install_github()` |
 | conda (Miniforge if you have none) | the Python environment | `canobs_setup()` |
 | environment `canobs`: Python 3.12, GDAL, AROSICS, canobspy | everything | `canobs_setup()` |
-| [OpenDroneMap](https://opendronemap.org) (ODM) | `generate_Mosa(engine = "odm")`, the default | you (installer), detected by `canobs_setup()` |
-| Agisoft Metashape Professional (2.x licence) | `generate_Mosa(engine = "metashape")` | you (application), `canobs_install_metashape()` (Python module), optional |
+| [OpenDroneMap](https://opendronemap.org) (ODM) | `generate_mosaics(engine = "odm")`, the default | you (installer), detected by `canobs_setup()` |
+| Agisoft Metashape Professional (2.x licence) | `generate_mosaics(engine = "metashape")` | you (application), `canobs_install_metashape()` (Python module), optional |
 | NVIDIA GPU | ODM 3 to 4 times faster | optional |
 
 Disk space: about 3 GB for the conda environment (plus ~0.5 GB for Miniforge if it is installed), 6 GB for ODM.
@@ -100,7 +100,7 @@ ODM (default photogrammetry engine of canobsR) is not installed. Install ODM 3.6
 [OK] ODM installed in C:/ODM
 [OK] ODM 3.6.2: C:/ODM/run.bat
 [OK] NVIDIA GPU: ODM's dummy nvcuda.dll renamed, dense matching will use the GPU
-[--] Metashape module not installed: only needed by generate_Mosa(engine = "metashape") (canobsR::canobs_install_metashape())
+[--] Metashape module not installed: only needed by generate_mosaics(engine = "metashape") (canobsR::canobs_install_metashape())
 
 ==> 6/6 configuration
 [OK] saved in C:/Users/me/AppData/Roaming/R/config/R/canobsR/config.rds
@@ -141,10 +141,10 @@ What `canobs_setup()` does, and does not do:
   <https://github.com/OpenDroneMap/ODM/releases>, then `canobs_setup()` again (or
   `canobs_setup(odm_path = "D:/ODM/run.bat")` if it is not in `C:/ODM`).
 * **Linux / macOS**: ODM runs with [docker](https://docs.docker.com/get-docker/)
-  (`generate_Mosa(..., odm_runner = "docker")`), or natively on Linux (`odm_path = ".../run.sh"`).
+  (`generate_mosaics(..., odm_runner = "docker")`), or natively on Linux (`odm_path = ".../run.sh"`).
 
 **NVIDIA GPU (Windows)**: the Windows installer of ODM contains a dummy `nvcuda.dll` that hides the NVIDIA driver,
-so ODM silently computes on the processor (3 to 4 times slower). `canobs_setup()` and `generate_Mosa()` detect
+so ODM silently computes on the processor (3 to 4 times slower). `canobs_setup()` and `generate_mosaics()` detect
 it and rename it `nvcuda.dll.odm_dummy`; if they cannot (no write access to the ODM folder), they print a warning
 that cannot be missed: rename it yourself, once, as administrator. Without an NVIDIA GPU, nothing to do.
 
@@ -176,7 +176,7 @@ The Windows Task Manager does not show CUDA computations when "hardware-accelera
 
 ## 5. Metashape (optional)
 
-To use `generate_Mosa(engine = "metashape")`, you need Metashape Professional with a **2.x licence activated on
+To use `generate_mosaics(engine = "metashape")`, you need Metashape Professional with a **2.x licence activated on
 the computer** (in the application: *Help > Activate product*), and its Python module in the environment of
 canobsR:
 
@@ -187,7 +187,7 @@ canobsR::canobs_install_metashape()
 It downloads the Python module of Metashape (2.3.2 by default, ~150 MB), installs it and checks that the licence
 is activated. A 2.x licence works with every 2.x version: the module can be more recent than the application.
 If no licence is activated, it says so in a frame that cannot be missed, `library(canobsR)` reminds it, and
-`generate_Mosa(engine = "metashape")` stops before starting. To activate it:
+`generate_mosaics(engine = "metashape")` stops before starting. To activate it:
 
 ```{r}
 canobsR::canobs_activate_metashape("XXXXX-XXXXX-XXXXX-XXXXX-XXXXX")     # licence key (node-locked)
@@ -221,7 +221,7 @@ chk$folders
 |---|---|
 | `download of Miniforge failed` | No internet access, proxy or firewall. Behind a proxy, set it before: `Sys.setenv(https_proxy = "http://proxy:port", http_proxy = "http://proxy:port")`. Or install Miniforge by hand (<https://conda-forge.org/download/>, "Just Me") and run `canobs_setup(conda = "<folder>/Scripts/conda.exe")`. |
 | `conda could not create the environment` | Look at the last lines printed, the full output is in the log. Frequent causes: proxy (conda needs `https://conda.anaconda.org`), antivirus blocking files, disk full, old conda. Try `canobs_setup(conda = "miniforge")`. |
-| `CondaSSLError ... certificate verification` | The network of the institution inspects HTTPS (firewall such as Fortinet) or blocks the domains of Anaconda. `canobs_setup()` tries by itself the certificates of the system and the conda-forge mirror `repo.prefix.dev` (this worked on a server of our institute). Otherwise, ask the IT for the certificate of the firewall (`.crt` / `.pem`) and run `canobs_setup(ssl_verify = "C:/certs/firewall.crt")`: it is remembered for the next runs. |
+| `CondaSSLError ... certificate verification` | The network inspects HTTPS (firewall) or blocks the domains of Anaconda. `canobs_setup()` tries by itself the certificates of the system and the conda-forge mirror `repo.prefix.dev`. |
 | `the path of conda contains spaces or accents` | Some packages fail to install there (frequent with Windows user names). `canobs_setup(conda = "miniforge")` installs Miniforge in `C:/canobs-miniforge3` in that case. |
 | `The Python environment of canobsR is not installed` | `canobs_setup()` has not been run on this computer, or the environment was deleted: run it. |
 | `ODM WILL NOT USE THE GPU` | See *NVIDIA GPU* above. |
@@ -230,11 +230,8 @@ chk$folders
 ## Uninstall
 
 ```{r}
-cfg <- canobsR::canobs_config()
-cfg$envdir                                   # the conda environment: delete this folder
-tools::R_user_dir("canobsR", "config")       # configuration and logs: delete this folder
-remove.packages("canobsR")
+canobsR::canobs_uninstall()   # environment, Miniforge and ODM if installed by canobsR, configuration (asks)
+remove.packages("canobsR")    # then, in a new R session
 ```
 
-Miniforge, if `canobs_setup()` installed it, is in `%LOCALAPPDATA%/canobs/miniforge3` (Windows) or
-`~/.local/share/canobs/miniforge3`: delete that folder too.
+A conda or an ODM that existed before canobsR is kept, as well as the mosaics and projects.

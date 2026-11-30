@@ -129,7 +129,7 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
    # chunks to run, errors, files
    chunks = NULL, on_error = "continue", keep_projects = FALSE, project_dir = NULL, stage_dir = NULL,
    site_name = "", overwrite = FALSE,
-   # photogrammetry (see generate_Mosa)
+   # photogrammetry
    keypoint_limit = NULL, tiepoint_limit = 10000L, calibrate_col = TRUE, calibrate_col_by = "chunk",
    calibrate_vignetting = TRUE, from_mesh = FALSE, downscale_factor_alignement = 1L, downscale_factor_depth_map = 2L,
    data_type = "RGB", sun_sensor = FALSE, check_dates = TRUE,
@@ -198,24 +198,83 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
 #'   at most 16 threads (more slow down its matching), the processing of each date much less memory (e.g. laptop
 #'   with 28 processors and 18 GB free: 11 and 25 threads). The choices are printed. Metashape
 #'   manages its processors itself.
-#' @param ... Advanced options (an unknown name is an error):
-#'   * plan (used when the plan is made, see [plan_mosaics()]): `chunk_size` (10), `split_drones` (TRUE),
-#'     `order` ("random"), `seed` (1);
-#'   * run: `chunks` (ids of the chunks to process, default all), `on_error` ("continue" or "stop"),
-#'     `keep_projects` (FALSE), `project_dir` (folder of the photogrammetric projects, default `out_dir/projects`;
-#'     on the disk of the images for hard links), `stage_dir` (NULL: if given, the images of each chunk are first
-#'     copied there (image files only), with its project; they are deleted once the chunk is done: for images on a
-#'     network drive), `site_name` ("",
-#'     prefix of the file names), `overwrite` (FALSE: TRUE makes again the mosaics already made);
-#'   * photogrammetry, see [generate_Mosa()]: `keypoint_limit` (ODM 10000, Metashape 100000), `tiepoint_limit`,
-#'     `calibrate_col`, `calibrate_col_by`, `calibrate_vignetting`, `from_mesh`, `downscale_factor_alignement`,
-#'     `downscale_factor_depth_map`, `data_type`, `sun_sensor`, `check_dates`, `odm_path`, `odm_runner`,
-#'     `odm_args`, `odm_gpu_fix`;
-#'   * resources: `max_memory_gb` (memory ODM may use, for `n_cores = "auto"`; default 75 % of the RAM),
-#'     `monitor` (FALSE: TRUE records the use of the processors, RAM and GPU every 5 s in
-#'     `logs/resources_<chunk>.csv`, and prints a table per step of ODM), `parallel_epochs` ("auto": dates of a
-#'     chunk processed at the same time after its SfM, as many as the free memory allows, see [generate_Mosa()]),
-#'     `sfm_cores` (threads of the SfM block, "auto" or an integer, see [generate_Mosa()]).
+#' @param ... Advanced options, by name (an unknown name is an error); all have a default value, listed in the
+#'   sections below: plan of the chunks, run, photogrammetry, resources.
+#'
+#' @section Options of the plan:
+#' Used when the plan is made (first run, see [plan_mosaics()]):
+#' * `chunk_size` (10): largest number of dates per chunk; the chunks of a drone have even sizes;
+#' * `split_drones` (TRUE): one drone per chunk (drone = end of the folder name);
+#' * `order` ("random"): `"random"` spreads the dates of each chunk over the whole series, `"chronological"` makes
+#'   chunks of consecutive dates;
+#' * `seed` (1): seed of the random order (the same plan for the same seed).
+#'
+#' @section Options of the run:
+#' * `chunks` (NULL: all): ids of the chunks to process, e.g. `c("chunk_001", "chunk_002")`;
+#' * `on_error` ("continue"): a failed chunk is recorded and the next one starts; `"stop"` stops;
+#' * `keep_projects` (FALSE): keeps the photogrammetric projects (otherwise each date is emptied as soon as its
+#'   mosaic is made, and the project deleted at the end of the chunk);
+#' * `project_dir` (`out_dir/projects`): folder of the photogrammetric projects; on the disk of the images, they are
+#'   hard-linked instead of copied;
+#' * `stage_dir` (NULL): local folder where the images of each chunk are copied (image files only) and processed,
+#'   then deleted when the chunk is done: for images on a network drive;
+#' * `site_name` (""): prefix of the file names, e.g. `"MBALMAYO"` gives `MBALMAYO_20250115.tif`;
+#' * `overwrite` (FALSE): TRUE makes again the mosaics already made.
+#'
+#' @section Photogrammetry options:
+#' The two engines are set to do the same processing as far as possible (same images and dates, same number of
+#' keypoints, depth maps at the same image resolution, colour calibration on the same tie points); the remaining
+#' differences come from the software (see `system.file("ENGINES.md", package = "canobsR")`, in French).
+#' * `downscale_factor_depth_map` (2): size of the depth maps: 1 (images at full size), 2 (half size: Metashape
+#'   "High", ODM "ultra"), 4 (quarter: 2 to 3 times faster, 4 times less memory, less detail in the 3D surface),
+#'   8, 16;
+#' * `downscale_factor_alignement` (1): size of the images for the alignment (keypoints): 0 (highest), 1 (full size),
+#'   2, 4, 8;
+#' * `keypoint_limit` (NULL: 10000 for ODM, 100000 for Metashape): keypoints per image for the alignment. On the test
+#'   data, the co-registration between dates was the same with 10000 or 100000 keypoints (2.2-2.3 cm);
+#' * `tiepoint_limit` (10000): Metashape only, tie points kept per image;
+#' * `calibrate_col` (TRUE): one gain per image and colour channel so that the tie points have the same colour in
+#'   all the images where they are seen (brightness and white balance), see `color_gains.csv`;
+#' * `calibrate_col_by` ("chunk"): `"chunk"`: all the images of all the dates together (colours harmonised inside
+#'   and between the mosaics; part of the real changes between dates can be reduced); `"date"`: the images of each
+#'   date together (the colour level of each date is kept);
+#' * `calibrate_vignetting` (TRUE): ODM, with `calibrate_col`: also corrects the vignetting, per camera;
+#' * `from_mesh` (FALSE): orthomosaics projected on the mesh instead of the elevation model (ODM: full 3D mesh);
+#' * `data_type` ("RGB"), `sun_sensor` (FALSE): Metashape only, `"MS"` for multispectral images and calibration with
+#'   the sun sensor;
+#' * `check_dates` (TRUE): reports the folders whose images were taken on another day than the folder date
+#'   (information only);
+#' * `odm_path` (NULL): ODM launcher (`run.bat` on Windows, `run.sh` on Linux), image name with docker, image file
+#'   with apptainer. Default: found by [canobs_setup()];
+#' * `odm_runner` ("native"): `"native"`, `"docker"` or `"apptainer"` (clusters);
+#' * `odm_args` (NULL): other options passed to ODM, e.g. `c("--matcher-neighbors", "16")`;
+#' * `odm_gpu_fix` (TRUE): Windows, renames the dummy `nvcuda.dll` of the ODM installer that hides the NVIDIA GPU.
+#'
+#' @section Options for the resources:
+#' * `max_memory_gb` ("auto": 75 % of the RAM, within the free memory): memory ODM may use, for the automatic choices;
+#' * `parallel_epochs` ("auto"): dates of a chunk processed at the same time after its SfM, each with a share of the
+#'   threads: as many as the free memory allows (about 3 GB + 0.27 GB per image of the largest date, depth maps at
+#'   half size), at most one per 8 processors, one per 1.5 GB of GPU memory, and as the free disk allows;
+#' * `sfm_cores` ("auto"): threads of the SfM block, at most 16 (the matching of OpenSfM slows down beyond: on a
+#'   64-thread server, 18.9 min with 50 threads, 2.8 min with 16); an integer can only lower it;
+#' * `monitor` (FALSE): TRUE records the use of the processors, RAM, GPU and disk every 5 s in
+#'   `logs/resources_<chunk>.csv`, and prints a table per step of ODM.
+#'
+#' @section ODM:
+#' * only RGB images are handled for now;
+#' * the folder defines the date: all the images of a folder make one mosaic, even if some were taken on another
+#'   day (see [check_flights()]); an error is raised if the same image file is found twice;
+#' * after the SfM of the chunk, each date is processed in its own ODM project (dense matching, mesh, texture,
+#'   orthophoto), checked to contain only the images of its date (see [check_odm_epochs()]);
+#' * when the depth maps of a date do not fit in memory to be fused at once, ODM fuses them by parts (same depth maps,
+#'   slower); a larger Windows page file avoids it;
+#' * the orthomosaics have the format of Metashape: 3 bands (RGB), white (255) background, pixel size `resolution`,
+#'   coordinate system `crs`;
+#' * a summary is printed after each chunk (cameras, images aligned per date, parts of the SfM block, colours, time
+#'   per date), from `logs/report_<chunk>.json`.
+#'
+#' The Time-SIFT method: Feurer D., Vinatier F. (2018), ISPRS Journal of Photogrammetry and Remote Sensing 146,
+#' 495-506, \doi{10.1016/j.isprsjprs.2018.10.016}.
 #' @return Invisibly, the journal (data.frame, one row per epoch: `chunk`, `epoch`, `status`, `started`, `minutes`,
 #'   `file`, `message`).
 #' @export
@@ -317,7 +376,7 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
       message("disk: about ", round(need), " GB needed for ", k, " at most, ", round(free), " GB free (", dirname(proj), ")")
       err <- tryCatch({
          if (!is.null(opt$stage_dir)) .stage_images(flights_dir, unique(rows$folder), src)
-         generate_Mosa(path_in = src, out_dir_ortho = d_ortho, out_dir_DEM = if (keep_dem) d_dem else NULL,
+         .timesift_chunk(path_in = src, out_dir_ortho = d_ortho, out_dir_DEM = if (keep_dem) d_dem else NULL,
                        out_dir_project = proj, data_type = opt$data_type, resol_ref = resolution, crs = crs,
                        site_name = opt$site_name, calibrate_col = opt$calibrate_col, sun_sensor = opt$sun_sensor,
                        from_mesh = opt$from_mesh, downscale_factor_alignement = opt$downscale_factor_alignement,

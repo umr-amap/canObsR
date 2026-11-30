@@ -14,7 +14,7 @@
 #' software); a GPU without enough memory for the depth maps (then `downscale_factor_depth_map = 4`).
 #'
 #' @param project_dir character. An ODM project folder of canobsR (e.g. `out_dir/projects` of [generate_mosaics()],
-#'   or `out_dir_project` of [generate_Mosa()]): the first `scene.mvs` found in it is used.
+#'   or `out_dir_project` of [generate_mosaics()]): the first `scene.mvs` found in it is used.
 #' @param seconds numeric. Maximum duration of the test.
 #' @return Invisibly, a list: `gpu_used`, `gpu_mem_mb`, `gpu_util` (peaks during the test), `cuda_lines` (messages of
 #'   OpenMVS about CUDA), `last_lines`, `gpus`.

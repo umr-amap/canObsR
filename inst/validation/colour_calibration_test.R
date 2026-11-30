@@ -47,7 +47,7 @@ if (run_metashape_date) {
    times$Metashape_date <- t[["elapsed"]] / 60
 }
 if (length(times)) print(data.frame(run = names(times), minutes = round(unlist(times), 1)), row.names = FALSE)
-terraOptions(tempdir = file.path(bench_dir, "tmp_colour"))    # generate_Mosa() may have changed it
+terraOptions(tempdir = file.path(bench_dir, "tmp_colour"))    # canobsR:::.timesift_chunk() may have changed it
 
 # ---- colour statistics on the common area --------------------------------------------------------
 files <- lapply(series, function(d) {

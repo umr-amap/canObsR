@@ -46,7 +46,7 @@ another camera than the other folders of that name: it would be processed in the
 (add the drone at the end) to process it apart, or keep it to process the cameras together (the colour gains are
 then computed for all the images together, and the vignetting per camera).
 
-The subfolder defines the date: in \code{\link[=generate_Mosa]{generate_Mosa()}}, all the images of a subfolder make one mosaic, even if some of
+The subfolder defines the date: in \code{\link[=generate_mosaics]{generate_mosaics()}}, all the images of a subfolder make one mosaic, even if some of
 them were taken on another day (e.g. a flight interrupted by rain and finished the next day). \code{check_flights()} only
 points out these cases, so that they can be checked.
 }

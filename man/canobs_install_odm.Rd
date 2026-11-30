@@ -21,7 +21,7 @@ Invisibly, the path of \code{run.bat}.
 Downloads the Windows installer of \href{https://opendronemap.org}{OpenDroneMap} (ODM), the default photogrammetry
 engine of canobsR, installs it without administrator rights, records it in the configuration of canobsR and
 checks whether it can use the NVIDIA GPU (see \code{\link[=canobs_setup]{canobs_setup()}}). On Linux and macOS, ODM runs with docker
-(\code{generate_Mosa(..., odm_runner = "docker")}): this function only says so.
+(\code{generate_mosaics(..., odm_runner = "docker")}): this function only says so.
 }
 \examples{
 \dontrun{

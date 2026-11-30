@@ -30,10 +30,10 @@ executable (\code{.../Scripts/conda.exe} on Windows, \code{.../bin/conda} elsewh
 
 \item{odm_path}{character. Path of ODM (\code{run.bat} of the Windows installer of ODM, \code{run.sh} of a native Linux
 installation). Default: option \code{canobsR.odm_path}, environment variable \code{ODM_PATH}, \verb{C:/ODM/run.bat}. ODM is
-only needed by \code{\link[=generate_Mosa]{generate_Mosa()}} with \code{engine = "odm"}.}
+only needed by \code{\link[=generate_mosaics]{generate_mosaics()}} with \code{engine = "odm"}.}
 
 \item{metashape_wheel}{character. Path of a Metashape Python module (\code{.whl}) to install in the environment
-(see \code{\link[=canobs_install_metashape]{canobs_install_metashape()}}, which downloads it). Only needed by \code{generate_Mosa(engine = "metashape")}.}
+(see \code{\link[=canobs_install_metashape]{canobs_install_metashape()}}, which downloads it). Only needed by \code{generate_mosaics(engine = "metashape")}.}
 
 \item{reinstall}{logical. Removes and recreates the Python environment.}
 

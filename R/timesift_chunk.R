@@ -37,7 +37,7 @@
 #'
 #' The Time-SIFT method is described in Feurer & Vinatier (2018) \doi{10.1016/j.isprsjprs.2018.10.016}.
 #'
-#' @param path_in character. Path to the folder where the data is located. Inside this folder, any structure of subfolders containing images is accepted, as long as the date is specified in the folders' name in YYYYMMDD/YYYYMM format. This date is what will be used later to distinct which image belongs to which date when building orthomosaics.
+#' @param path_in character. Path to the folder where the data is located. Inside this folder, any structure of subfolders containing images is accepted, as long as the date is specified in the folders' name in YYYYMMDD format. This date is what will be used later to distinct which image belongs to which date when building orthomosaics.
 #' @param out_dir_ortho character. Folder where the orthomosaics are saved.
 #' @param out_dir_DEM character. Folder where the DEMs are saved. If no path is specified, the DEMs are not saved by default.
 #' @param out_dir_project character. Folder where the Metashape project is saved. If no path is specified, the project is not saved by default.
@@ -86,7 +86,7 @@
 #' @param downscale_factor_depth_map integer. Depth map quality (1 - Ultra high, 2 - High, 4 - Medium, 8 - Low, 16 - Lowest). Defaults to 2.
 #' @param suffix character. Text to add at the end of the output filenames.
 #' @param folder_names character. Names of the subfolders of `path_in` to process. By default, all the subfolders with a
-#'   date (YYYYMMDD or YYYYMM) in their name (all the subfolders with `group_by_flight = TRUE`); the others are ignored
+#'   date (YYYYMMDD) in their name (all the subfolders with `group_by_flight = TRUE`); the others are ignored
 #'   and listed in a message. Folders whose name starts with "." or "_", and `time-sift-block`, are always ignored.
 #' @param engine character. Photogrammetry software used: "odm" (OpenDroneMap, default) or "metashape".
 #' @param odm_path character. Only for `engine = "odm"`. With `odm_runner = "native"`, path to the ODM launcher (`run.bat` on Windows, `run.sh` on Linux). By default, the option `canobsR.odm_path`, then the environment variable `ODM_PATH`, then `C:/ODM/run.bat`. With "docker", name of the image (default "opendronemap/odm"). With "apptainer", path to the image file.
@@ -116,7 +116,7 @@
 #' @param calibrate_vignetting logical. Only for `engine = "odm"`, with `calibrate_col`: also corrects the vignetting of
 #'   the camera, estimated on the same tie points (Metashape `calibrateColors()` estimates it too).
 #'
-#' @export
+#' @noRd
 #'
 #' @return None (metashape) or, invisibly, the paths of the orthomosaics (odm).
 #'
@@ -124,14 +124,14 @@
 #'
 #' \dontrun{
 #' # With OpenDroneMap (default)
-#' generate_Mosa(path_in = "path_to_my_drone_data",
+#' canobsR:::.timesift_chunk(path_in = "path_to_my_drone_data",
 #'                out_dir_ortho = "my_output_folder/ORTHO",
 #'                resol_ref = 0.05,
 #'                site_name = "Bouamir"
 #'                )
 #'
 #' # With Metashape
-#' generate_Mosa(path_in = "path_to_my_drone_data",
+#' canobsR:::.timesift_chunk(path_in = "path_to_my_drone_data",
 #'                out_dir_ortho = "my_output_folder/ORTHO",
 #'                #out_dir_DEM = "my_output_folder/DEM",
 #'                data_type = "RGB",
@@ -141,7 +141,7 @@
 #'                engine = "metashape"
 #'                )
 #'
-#' generate_Mosa(path_in = "path_to_my_drone_data",
+#' canobsR:::.timesift_chunk(path_in = "path_to_my_drone_data",
 #'                out_dir_ortho = "my_output_folder/ORTHO",
 #'                #out_dir_DEM = "my_output_folder/DEM",
 #'                engine = "metashape",
@@ -156,7 +156,7 @@
 #'
 
 
-generate_Mosa <- function(path_in, out_dir_ortho, out_dir_DEM = NULL, out_dir_project = NULL,
+.timesift_chunk <- function(path_in, out_dir_ortho, out_dir_DEM = NULL, out_dir_project = NULL,
                        data_type = "RGB", resol_ref = 0.05, crs = "auto",
                        site_name = "", calibrate_col = TRUE, sun_sensor = FALSE,
                        group_by_flight = FALSE, from_mesh = FALSE,
@@ -175,7 +175,7 @@ generate_Mosa <- function(path_in, out_dir_ortho, out_dir_DEM = NULL, out_dir_pr
    engine <- match.arg(engine)
    if (is.null(keypoint_limit)) keypoint_limit <- if (engine == "odm") 10000L else 100000L
    calibrate_col_by <- match.arg(calibrate_col_by)
-   # same subfolders for both engines: by default the ones with a date (YYYYMMDD or YYYYMM) in their name
+   # same subfolders for both engines: by default the ones with a date (YYYYMMDD) in their name
    if (is.null(folder_names)) folder_names <- .select_subfolders(path_in, group_by_flight)
    folder_names <- as.list(folder_names)     # a python list even for a single folder
    if (identical(crs, "auto")) crs <- .auto_crs(path_in, folder_names)
@@ -387,7 +387,7 @@ generate_Mosa <- function(path_in, out_dir_ortho, out_dir_DEM = NULL, out_dir_pr
    } else if (identical(g$status, "dummy_present")) {
       msg <- paste0("ODM WILL NOT USE THE GPU (dense matching 3-4 x slower): the dummy file\n   ", g$path,
                     "\nhides the NVIDIA driver. Rename it nvcuda.dll.odm_dummy (administrator rights on the ODM folder),",
-                    "\nor run generate_Mosa() with odm_gpu_fix = TRUE from an R session started as administrator.")
+                    "\nor run canobsR:::.timesift_chunk() with odm_gpu_fix = TRUE from an R session started as administrator.")
       message(bar, "\n", msg, "\n", bar)
       warning(msg, call. = FALSE, immediate. = TRUE)
    }
@@ -424,14 +424,16 @@ generate_Mosa <- function(path_in, out_dir_ortho, out_dir_DEM = NULL, out_dir_pr
 #' Check that the ODM projects of a Time-SIFT run do not mix dates
 #'
 #' @description
-#' Checks, for each date (epoch) of a Time-SIFT run made with `generate_Mosa(engine = "odm")`, that the ODM project of
+#' Checks, for each date (epoch) of a Time-SIFT run made with `generate_mosaics(engine = "odm")`, that the ODM project of
 #' this date only refers to images of this date. All the files that list images are read: image folders, OpenSfM
 #' reconstructions, list of cameras used for the texturing (orthomosaic), OpenMVS scene, tracks, ODM report.
-#' The images are renamed `<date>__<original name>` by `generate_Mosa()`, so the date of every image is known.
+#' The images are renamed `<date>__<original name>` by [generate_mosaics()], so the date of every image is known.
 #'
-#' `generate_Mosa()` already runs this check after each date and stops if a problem is found.
+#' [generate_mosaics()] already runs this check after each date and stops if a problem is found. This function is
+#' for the projects kept with `keep_projects = TRUE` (`out_dir/projects/<chunk>`).
 #'
-#' @param out_dir_project character. The `out_dir_project` folder given to `generate_Mosa()`.
+#' @param out_dir_project character. Folder of the ODM project of a chunk, e.g. `out_dir/projects/chunk_001` (kept with
+#'   `keep_projects = TRUE`).
 #' @param verbose logical. Prints the result for each date.
 #'
 #' @return A data.frame with one row per date: `ok` is FALSE if an image of another date was found in a file that
@@ -455,11 +457,11 @@ check_odm_epochs <- function(out_dir_project, verbose = TRUE) {
 }
 
 
-# Subfolders of path_in processed by generate_Mosa() (same rule for both engines)
+# Subfolders of path_in processed by canobsR:::.timesift_chunk() (same rule for both engines)
 .select_subfolders <- function(path_in, group_by_flight = FALSE) {
    subs <- list.dirs(path_in, full.names = FALSE, recursive = FALSE)
    keep <- subs[!subs %in% c("time-sift-block", "timesift_block") & !grepl("^[._]", subs)]
-   if (!group_by_flight) keep <- keep[grepl("\\d{4}(0[1-9]|1[0-2])([0-2][0-9]|3[01])?", keep)]
+   if (!group_by_flight) keep <- keep[grepl("\\d{4}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])", keep)]
    ignored <- setdiff(subs, keep)
    if (length(ignored)) message("Subfolders ignored (no date in their name, or reserved name): ", paste(ignored, collapse = ", "))
    if (length(keep) == 0) stop("No subfolder to process in ", path_in)

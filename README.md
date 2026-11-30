@@ -1,52 +1,134 @@
+
 <!-- README.md is generated from README.Rmd. Please edit that file -->
 
-canobsR
-=======
+# canobsR
 
-[![Licence MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+[![Licence
+MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
-canobsR is the processing chain of the [canobs](https://www.canobs.net) drone observatories: multi-temporal
-orthomosaics of long series of drone flights with the Time-SIFT method (OpenDroneMap by default, or Agisoft
-Metashape), and their co-registration with AROSICS.
+**Time series of drone orthomosaics of forest canopies: from the raw
+flights to analysis-ready mosaics.**
 
-The processing is done by **canobspy**, a Python package shipped with canobsR and run in a separate conda
-environment. The phenology tools (crown images, labels, shiny applications) of the versions 0.x will be
-published in a separate package.
+canobsR is the processing chain of the [canobs](https://www.canobs.net)
+drone observatories: RGB drone flights repeated over the same forest
+canopy every two weeks, for years, to follow the functioning and the
+dynamics of the canopy (leaf phenology of each tree crown, tree falls,
+gaps…). From the folders of raw images of the flights, canobsR makes
+orthomosaics of all the dates that overlay to a few centimetres, then
+lighter mosaics and spectral indices, ready for the analysis.
+
+## Why canobsR
+
+- **Mosaics that overlay, without ground control points.** The photos of
+  several dates are aligned together in one photogrammetric block (the
+  Time-SIFT method): the mosaics of these dates share the same geometry
+  (about 2 cm between dates on our test data).
+- **Long series.** The dates are processed in chunks (10 dates by
+  default); the chunks are then co-registered with AROSICS, one
+  transformation per chunk.
+- **Free or commercial photogrammetry.** OpenDroneMap (free, default) or
+  Agisoft Metashape (licence).
+- **Made for real conditions.** Laptops and servers, images on network
+  drives, runs of several days that resume where they stopped, settings
+  suggested from the computer and the data, a summary after each step.
+- **Easy to install.** A thin R package; its Python part (canobspy) runs
+  in a separate process, in an environment installed by one function.
 
 ## Installation
 
-```r
+``` r
 install.packages("remotes")
 remotes::install_github("umr-amap/canobsR")
-canobsR::canobs_setup()     # Python environment (conda-forge), checks, ODM detection: 5-15 min, once
+canobsR::canobs_setup()   # Python, OpenDroneMap (Windows), checks: 5-15 min, once
 ```
 
-No administrator rights, Rtools or existing Python are needed. See the
-[installation guide](https://umr-amap.github.io/canobsR/articles/Installation-guide.html) for ODM, Metashape,
-the GPU and troubleshooting; `canobsR::canobs_sitrep()` prints a diagnosis to join to any bug report.
+Then, optionally, `canobs_install_metashape()` for Metashape.
+`canobs_sitrep()` checks the installation at any time. Details:
+[installation
+guide](https://umr-amap.github.io/canobsR/articles/Installation-guide.html).
 
-## In short
+## A typical run
 
-```r
+The flights of a site are in one folder, one subfolder per flight, named
+with its date: `RGB_20250115`, `RGB_20250129`… (see below). The five
+steps:
+
+``` r
 library(canobsR)
-check_flights("D:/site/1_flights")                                  # one subfolder per flight: RGB_20250101, ...
-generate_mosaics("D:/site/1_flights", "D:/site/2_mosaics")          # one orthomosaic per date (Time-SIFT, chunks)
-align_mosaics("D:/site/2_mosaics/orthomosaics", "D:/site/3_aligned") # co-registration (AROSICS)
-aggregate_mosaics("D:/site/3_aligned", "D:/site/4_mosaics_50cm", indices = c("GCC", "VARI"))  # 50 cm + indices
+flights <- "D:/my_site/1_flights"        # one folder per flight
+out     <- "D:/my_site/2_mosaics"
+
+# 1. check the images
+chk <- check_flights(flights)
+# 2. settings for this computer and these data
+s <- suggest_settings(flights, out_dir = out)
+# 3. orthomosaics, chunk by chunk (Time-SIFT)
+generate_mosaics(flights, out, settings = s)
+# 4. co-registration of the chunks
+align_mosaics(file.path(out, "orthomosaics"), file.path(out, "aligned"))
+# 5. 50 cm mosaics and spectral indices
+aggregate_mosaics(file.path(out, "aligned"), file.path(out, "mosaics_50cm"),
+                  indices = c("GCC", "VARI"))
 ```
 
-Both processing functions are made for long series (hundreds of dates, hundreds of hectares at 5 cm) on one
-computer: they can be stopped and run again (they resume where they stopped), they keep a journal, report their
-progress and errors, and process new flights as they come.
+1.  `check_flights()` reads the EXIF of the images: dates of the shots,
+    GPS, cameras, duplicates, folder names. Nothing is changed.
+2.  `suggest_settings()` measures the computer (processors, memory, GPU,
+    disk) and the data (dates, images per date), estimates time, memory
+    and disk for several chunk sizes, and suggests the settings.
+3.  `generate_mosaics()` plans the chunks of dates (`plan.csv`) and
+    makes one orthomosaic per date with Time-SIFT, chunk by chunk. It
+    can stop and resume: the mosaics already made are kept.
+4.  `align_mosaics()` co-registers the mosaics of all the chunks on one
+    geometry (AROSICS, one transformation per chunk).
+5.  `aggregate_mosaics()` makes lighter mosaics (0.5 m by default) with
+    the spectral indices chosen (`rgb_indices()` lists them).
 
-## Tutorials
+## The folder of flights
 
-* [Installation](https://umr-amap.github.io/canobsR/articles/Installation-guide.html)
-* [Orthomosaics of a long series of flights](https://umr-amap.github.io/canobsR/articles/Generate-orthomosaics.html)
-* [Co-registration of a series of orthomosaics](https://umr-amap.github.io/canobsR/articles/Align-orthomosaics.html)
-* [Lighter mosaics and spectral indices](https://umr-amap.github.io/canobsR/articles/Aggregate-mosaics.html)
-* [Lighter mosaics and spectral indices](https://umr-amap.github.io/canobsR/articles/Aggregate-mosaics.html)
+| Folder name             | Meaning                                                   |
+|-------------------------|-----------------------------------------------------------|
+| `RGB_20250115`          | flight of 15 January 2025, main drone                     |
+| `RGB_20250115_M4E`      | same date, another drone (M4E): planned in its own chunks |
+| `notes`, `_old`, `.git` | no date, or starting with `_` or `.`: ignored             |
+
+All the images of a folder (sub-folders included) make one mosaic. The
+prefix (`RGB_`) is free; the date is `YYYYMMDD`.
+
+## What you get
+
+    2_mosaics/
+      plan.csv               chunks of dates
+      journal.csv            what is done, failed, how long
+      orthomosaics/          one GeoTIFF per date (5 cm by default)
+      aligned/               the same, co-registered (align_mosaics)
+      mosaics_50cm/          0.5 m mosaics with indices (aggregate_mosaics)
+      logs/                  log, resources and summary of each chunk
+
+## Documentation
+
+- [Installation](https://umr-amap.github.io/canobsR/articles/Installation-guide.html)
+- [Orthomosaics of a long
+  series](https://umr-amap.github.io/canobsR/articles/Generate-orthomosaics.html)
+- [Co-registration of a series of
+  orthomosaics](https://umr-amap.github.io/canobsR/articles/Align-orthomosaics.html)
+- [Lighter mosaics and spectral
+  indices](https://umr-amap.github.io/canobsR/articles/Aggregate-mosaics.html)
+- [canobspy: the Python
+  package](https://umr-amap.github.io/canobsR/articles/canobspy-python.html)
+- [Reference: one page per
+  function](https://umr-amap.github.io/canobsR/reference/index.html)
 
 ## Citation
 
-To cite 'canobsR', please use `citation('canobsR')`.
+Leblanc H., Tulet H., Ploton P. (2026). canobsR: multi-temporal
+orthomosaics of long series of drone flights. R package version 1.0.0.
+<https://github.com/umr-amap/canobsR>
+
+`citation("canobsR")` gives the same reference.
+
+## Licence, help
+
+MIT licence. Questions and bugs:
+<https://github.com/umr-amap/canobsR/issues>, with the output of
+`canobs_sitrep()`.

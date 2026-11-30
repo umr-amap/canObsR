@@ -8,7 +8,7 @@ canobs_check_odm_gpu(project_dir, seconds = 240)
 }
 \arguments{
 \item{project_dir}{character. An ODM project folder of canobsR (e.g. \code{out_dir/projects} of \code{\link[=generate_mosaics]{generate_mosaics()}},
-or \code{out_dir_project} of \code{\link[=generate_Mosa]{generate_Mosa()}}): the first \code{scene.mvs} found in it is used.}
+or \code{out_dir_project} of \code{\link[=generate_mosaics]{generate_mosaics()}}): the first \code{scene.mvs} found in it is used.}
 
 \item{seconds}{numeric. Maximum duration of the test.}
 }

@@ -1,5 +1,5 @@
 # =====================================================================================================
-# Benchmark: the same data processed from scratch by generate_Mosa() with engine = "metashape" and with
+# Benchmark: the same data processed from scratch by canobsR:::.timesift_chunk() with engine = "metashape" and with
 # engine = "odm", in new folders, timed; then comparison of the results (compare_Mosa_engines.R).
 # =====================================================================================================
 # - run on the same machine, with nothing else running, the two engines one after the other (this script);

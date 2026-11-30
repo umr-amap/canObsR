@@ -19,7 +19,7 @@ FILL = -9999
 
 
 def series(folder):
-    """{date: path} of the .tif of a folder, the date (YYYYMMDD, else YYYYMM) being read in the file name."""
+    """{date: path} of the .tif of a folder, the date (YYYYMMDD) being read in the file name."""
     out = {}
     for f in sorted(glob.glob(os.path.join(folder, '*.tif'))):
         m = re.search(r'(?<!\d)(\d{8})(?!\d)', os.path.basename(f)) or re.search(r'(?<!\d)(\d{6})(?!\d)', os.path.basename(f))

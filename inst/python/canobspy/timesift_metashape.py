@@ -268,7 +268,7 @@ def Time_SIFT_process(pathDIR,
     Executes the complete Time_SIFT process : Loads all photos from the input folder and its subdirectories into a Metashape project . These photos will then be merged, aligned,
     before the orthomosaic and (optionally) DEMs will be generated for each date (or for each flight)
 
-    :param str pathDIR: Path to the folder where the data is located. Inside this folder, there should be one subfolder per flight, with the date of the flight specified in the folder name in the YYYYMMDD or YYYYMM format.
+    :param str pathDIR: Path to the folder where the data is located. Inside this folder, there should be one subfolder per flight, with the date of the flight specified in the folder name in the YYYYMMDD format.
     :param str out_dir_ortho: Folder where the orthomosaics are saved.
     :param str out_dir_DEM: Folder where the DEMs are saved. If no path is specified, the DEMs are not saved by default.
     :param str out_dir_project: Folder where the Metashape project is saved. If no path is specified, the project is not saved by default.

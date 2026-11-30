@@ -13,8 +13,8 @@ aggregate_mosaics(mosaics_dir, out_dir, resolution = 0.5, indices = NULL, ...)
 
 \item{resolution}{numeric. Pixel size of the outputs, in metres.}
 
-\item{indices}{character. Indices to add after R, G and B, e.g. \code{c("GCC", "VARI")}; \code{"all"} for all of them;
-NULL (default) for R, G, B only.}
+\item{indices}{character. Indices to add after R, G and B, e.g. \code{c("GCC", "VARI")} (names and formulas: section
+Indices below), \code{"all"} for all of them; NULL (default) for R, G, B only.}
 
 \item{...}{Advanced options (an unknown name is an error): \code{common_extent} (TRUE), \code{min_coverage} (0.5: minimum
 fraction of a cell covered by mosaic pixels), \code{background} (c(255, 0): values of the background in the 3 bands),
@@ -39,6 +39,31 @@ of mosaic pixels are no data (NaN).
 \code{G}, \code{B}, \code{GCC}, ...). Mosaics already done are skipped: the function can be run again after new dates.
 }
 }
+\section{Indices}{
+
+Available indices (\code{rgb_indices()} gives the same table). R, G, B: values of the bands; r, g, b: chromatic
+coordinates (r = R / (R + G + B), etc.).\tabular{lll}{
+   Name \tab Formula \tab Reference \cr
+   \code{GCC} \tab G / (R + G + B) \tab Richardson et al. 2007 \cr
+   \code{RCC} \tab R / (R + G + B) \tab Richardson et al. 2007 \cr
+   \code{BCC} \tab B / (R + G + B) \tab Richardson et al. 2007 \cr
+   \code{ExG} \tab 2g - r - b (chromatic coordinates) \tab Woebbecke et al. 1995 \cr
+   \code{ExR} \tab 1.4r - g (chromatic coordinates) \tab Meyer et al. 1998 \cr
+   \code{ExGR} \tab ExG - ExR \tab Meyer & Neto 2008 \cr
+   \code{GLI} \tab (2G - R - B) / (2G + R + B) \tab Louhaichi et al. 2001 \cr
+   \code{VARI} \tab (G - R) / (G + R - B), bounded to \link{-1, 1} \tab Gitelson et al. 2002 \cr
+   \code{NGRDI} \tab (G - R) / (G + R) \tab Tucker 1979 \cr
+   \code{NDYI} \tab (G - B) / (G + B) \tab Sulik & Long 2016 \cr
+   \code{MGRVI} \tab (G^2 - R^2) / (G^2 + R^2) \tab Bendig et al. 2015 \cr
+   \code{RGBVI} \tab (G^2 - R B) / (G^2 + R B) \tab Bendig et al. 2015 \cr
+   \code{TGI} \tab G - 0.39 R - 0.61 B \tab Hunt et al. 2013 \cr
+   \code{CIVE} \tab 0.441 R - 0.811 G + 0.385 B + 18.787 \tab Kataoka et al. 2003 \cr
+   \code{VEG} \tab G / (R^0.667 B^0.333) \tab Hague et al. 2006 \cr
+   \code{BI} \tab sqrt((R^2 + G^2 + B^2) / 3) \tab brightness \cr
+   \code{SAT} \tab (max - min) / max of R, G, B \tab saturation (HSV) \cr
+}
+}
+
 \examples{
 \dontrun{
 aggregate_mosaics("D:/bouamir/3_aligned", "D:/bouamir/4_mosaics_50cm", indices = c("GCC", "RCC", "BCC", "VARI"))

@@ -15,7 +15,7 @@ canobs_install_metashape(version = .metashape_tested, wheel = NULL)
 Invisibly, the version of the installed module.
 }
 \description{
-Only needed by \code{generate_Mosa(engine = "metashape")}. Downloads the Python module of Metashape (a \code{.whl} file of
+Only needed by \code{generate_mosaics(engine = "metashape")}. Downloads the Python module of Metashape (a \code{.whl} file of
 \url{https://www.agisoft.com/downloads/installer/}), installs it in the Python environment of canobsR and checks
 that a licence is activated. The module needs a \strong{Metashape Professional 2.x licence activated on the computer}
 (in the Metashape application: \emph{Help > Activate product}); a 2.x licence works with every 2.x version, so the
