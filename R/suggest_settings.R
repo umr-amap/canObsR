@@ -22,15 +22,20 @@
    low = 0.75, high = 1.4)
 
 # Estimate for one chunk: images per date (vector), machine (list from canobspy machine_report), depth factor
-.estimate_chunk <- function(n, m, depth = 2, staged = FALSE) {
+.estimate_chunk <- function(n, m, depth = 2, staged = FALSE, n_max = max(n)) {
    p <- .perf; N <- sum(n); d <- as.character(depth)
    f <- (if (is.null(m$cpu_score)) p$cpu_ref else m$cpu_score) / p$cpu_ref
    gpu <- length(m$gpus) > 0
    budget <- if (is.null(m$memory_budget_gb)) 16 else m$memory_budget_gb
    sfm <- (p$sfm_rate * N + p$rec_min * (N / p$rec_n)^p$rec_exp + 3) * f^p$sfm_exp
-   need <- p$ram_base + p$ram_img * n * (2 / depth)^2                  # memory of the fusion of each date
-   tiled <- need > budget
-   k <- max(1, min(floor(budget / max(need)), floor(m$cores / 8), length(n),
+   # memory of the fusion of the depth maps of each date: ODM fuses by parts when the system refuses the memory, i.e.
+   # beyond the free virtual memory (Windows: RAM + page file), not beyond the budget of canobsR
+   need <- p$ram_base + p$ram_img * n * (2 / depth)^2
+   need_max <- p$ram_base + p$ram_img * n_max * (2 / depth)^2
+   fuse_mem <- if (!is.null(m$commit_available_gb)) m$commit_available_gb else
+      if (!is.null(m$ram_available_gb)) m$ram_available_gb else budget
+   tiled <- need > fuse_mem
+   k <- max(1, min(floor(budget / need_max), floor(m$cores / 8), length(n),
                    if (gpu) max(1, floor(max(vapply(m$gpus, function(g) as.numeric(g$mem_total_mb), 0)) / 1500)) else 8))
    cf <- p$date[[d]]
    t_date <- (cf[["fixed"]] + n * (cf[["per_img"]] + cf[["tiled"]] * tiled)) * f^p$date_exp *
@@ -39,11 +44,16 @@
    copy <- if (staged) p$copy * N else 0
    total <- sfm + dates + copy
    big <- 1 + 0.25 * max(0, log2(N / p$rec_n))                        # beyond the largest block measured
+   # SfM memory: the feature detection uses as many threads as the memory budget allows (at most 16), so only the
+   # reconstruction (~6.5 MB per image) can exceed the RAM
+   threads <- max(1, min(16, floor((budget - p$sfm_ram_base) / p$detect_thread)))
    list(images = N, sfm_min = sfm, dates_min = dates, copy_min = copy, total_min = total,
         low_min = total * p$low, high_min = total * p$high * big, parallel = k, tiled = sum(tiled),
-        date_ram_gb = max(need), sfm_ram_gb = max(p$sfm_ram_base + 16 * p$detect_thread, p$sfm_ram_base + p$sfm_ram_img * N),
+        date_ram_gb = need_max, sfm_threads = threads,
+        sfm_ram_gb = max(p$sfm_ram_base + threads * p$detect_thread, p$sfm_ram_base + p$sfm_ram_img * N),
+        rec_ram_gb = p$sfm_ram_base + p$sfm_ram_img * N,
         disk_gb = N * (p$disk_block + if (staged) p$disk_stage else 0) +
-           k * max(n) * (p$disk_epoch + p$disk_dmap * (2 / depth)^2) + 10)
+           k * n_max * (p$disk_epoch + p$disk_dmap * (2 / depth)^2) + 10)
 }
 
 
@@ -121,9 +131,10 @@ suggest_settings <- function(flights_dir, out_dir = NULL, stage_dir = NULL, qual
    opts <- do.call(rbind, lapply(sizes, function(cs) {
       est <- lapply(split(ep, ep$drone), function(g) {
          k <- ceiling(nrow(g) / cs); per <- nrow(g) / k
-         n <- rep(stats::median(g$n_images), round(per))
-         n[1] <- max(g$n_images)                                     # the largest date sets the memory and disk
-         e <- .estimate_chunk(n, m, depth, staged); e$chunks <- k; e
+         # one chunk: its real dates; several: a typical chunk (mean images per date), the largest date setting the
+         # memory and the disk of the dates
+         n <- if (k == 1) g$n_images else rep(mean(g$n_images), round(per))
+         e <- .estimate_chunk(n, m, depth, staged, n_max = max(g$n_images)); e$chunks <- k; e
       })
       big <- est[[which.max(vapply(est, function(e) e$images, 0))]]
       data.frame(chunk_size = cs, chunks = sum(vapply(est, function(e) e$chunks, 0)),
@@ -133,23 +144,36 @@ suggest_settings <- function(flights_dir, out_dir = NULL, stage_dir = NULL, qual
                  days_total = round(sum(vapply(est, function(e) e$total_min * e$chunks, 0)) / 1440, 1),
                  low_days = round(sum(vapply(est, function(e) e$low_min * e$chunks, 0)) / 1440, 1),
                  high_days = round(sum(vapply(est, function(e) e$high_min * e$chunks, 0)) / 1440, 1),
-                 disk_gb = round(big$disk_gb), sfm_ram_gb = round(big$sfm_ram_gb), date_ram_gb = round(big$date_ram_gb),
+                 disk_gb = round(big$disk_gb), sfm_ram_gb = round(big$sfm_ram_gb), rec_ram_gb = big$rec_ram_gb,
+                 date_ram_gb = round(big$date_ram_gb),
                  dates_tiled = big$tiled, parallel = big$parallel)
    }))
    ram <- .nz(m$ram_total_gb, NA_real_)
-   opts$fits <- (is.na(free) | opts$disk_gb <= 0.85 * free) & (is.na(ram) | opts$sfm_ram_gb <= 0.85 * ram) &
-      opts$high_h <= 24 * max_days_per_chunk
+   opts$disk_ok <- is.na(free) | opts$disk_gb <= 0.85 * free
+   opts$ram_ok <- is.na(ram) | opts$rec_ram_gb <= 0.85 * ram
+   opts$time_ok <- opts$high_h <= 24 * max_days_per_chunk
+   opts$fits <- opts$disk_ok & opts$ram_ok & opts$time_ok
    cand <- opts[opts$chunk_size <= dates_per_chunk & opts$fits, , drop = FALSE]
    pick <- if (nrow(cand)) max(cand$chunk_size) else min(opts$chunk_size)
    best <- opts[opts$chunk_size == pick, ]
 
    notes <- character(0)
-   if (!nrow(cand)) notes <- c(notes, paste0("no chunk size up to ", dates_per_chunk, " dates fits the limits (disk, ",
-      "memory, ", max_days_per_chunk, " days): the smallest is suggested; see the table"))
+   why <- function(r) paste(c(
+      if (!r$disk_ok) paste0("disk ", r$disk_gb, " GB needed, ", round(free), " GB free in ", work_dir),
+      if (!r$ram_ok) paste0("memory of the SfM ~", round(r$rec_ram_gb), " GB, RAM ", round(ram), " GB"),
+      if (!r$time_ok) paste0("up to ", r$high_h, " h per chunk, more than ", max_days_per_chunk, " days")), collapse = "; ")
+   target <- opts[opts$chunk_size == max(opts$chunk_size[opts$chunk_size <= dates_per_chunk]), ]
+   if (nrow(target) && !target$fits) notes <- c(notes, paste0("chunks of ", target$chunk_size, " dates do not fit: ",
+                                                               why(target)))
+   if (!nrow(cand)) notes <- c(notes, paste0("no chunk size fits this computer",
+      if (!best$disk_ok) paste0(" (even ", best$chunk_size, " dates need ", best$disk_gb, " GB of disk)"),
+      ": the smallest is shown; free some disk, choose another out_dir / stage_dir, or use another computer"))
    if (best$dates_tiled > 0) notes <- c(notes, paste0(
-      "the depth maps of dates of ~", round(drones$per_date_max[1]), " images need ~", best$date_ram_gb, " GB to be ",
-      "fused at once, more than the ", round(.nz(m$memory_budget_gb, 0)), " GB available: ODM fuses them by parts ",
-      "(same quality, slower, counted in the estimate)",
+      "the depth maps of a date of ", round(drones$per_date_median[1]), " to ", round(drones$per_date_max[1]),
+      " images need ~", round(.perf$ram_base + .perf$ram_img * drones$per_date_median[1] * (2 / depth)^2), " to ",
+      best$date_ram_gb, " GB to be fused at once, more than the ",
+      round(.nz(m$commit_available_gb, .nz(m$ram_available_gb, 0))), " GB of memory free: ODM fuses them by parts ",
+      "(same depth maps, slower, counted in the estimate)",
       if (!is.null(m$commit_limit_gb)) paste0("; Windows virtual memory (RAM + page file): ", round(m$commit_limit_gb),
          " GB: a larger page file on a disk with space may avoid it (ask the administrator)")))
    if (!length(m$gpus)) notes <- c(notes, "no NVIDIA GPU: the dense matching runs on the processors (2-3 x slower)")
@@ -162,7 +186,12 @@ suggest_settings <- function(flights_dir, out_dir = NULL, stage_dir = NULL, qual
                                                              "folder of R (", dirname(tempdir()), "): free some space"))
    mixed <- tapply(data$camera, data$drone, function(x) length(unique(stats::na.omit(x))))
    if (any(mixed > 1)) notes <- c(notes, paste0("several cameras under the same drone name (",
-      paste(names(mixed)[mixed > 1], collapse = ", "), "): processed together (see check_flights())"))
+      paste(ifelse(nzchar(names(mixed)[mixed > 1]), names(mixed)[mixed > 1], "main drone"), collapse = ", "),
+      "): processed together in the same chunks; see check_flights() to put them apart"))
+   big_dates <- ep[ep$n_images > 1.8 * stats::median(ep$n_images), , drop = FALSE]
+   if (nrow(big_dates)) notes <- c(notes, paste0("date(s) with many more images than the others: ",
+      paste0(big_dates$epoch, " (", big_dates$n_images, ")", collapse = ", "), "; two flights of the same date? ",
+      "(check_flights())"))
    if (nrow(drones) > 1) notes <- c(notes, paste0(nrow(drones), " drones (from the folder names): each one in its own chunks"))
 
    settings <- list(chunk_size = as.integer(pick), downscale_factor_depth_map = depth, n_cores = "auto",
@@ -228,6 +257,7 @@ plot.canobs_settings <- function(x, ...) {
       graphics::polygon(c(o$chunk_size, rev(o$chunk_size)), c(lo, rev(hi)), col = grDevices::adjustcolor("steelblue", 0.25),
                         border = NA)
       graphics::lines(o$chunk_size, y, lwd = 2, col = "steelblue4")
+      graphics::segments(o$chunk_size, lo, o$chunk_size, hi, col = "steelblue4")
       graphics::points(o$chunk_size, y, pch = ifelse(o$fits, 19, 4), col = ifelse(o$fits, "steelblue4", "firebrick"))
       graphics::abline(v = s, lty = 2, col = "grey40")
    }
