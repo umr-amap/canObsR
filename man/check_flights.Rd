@@ -23,17 +23,28 @@ check_flights(
 \value{
 A list of two data.frames:
 \itemize{
-\item \code{folders}: one row per subfolder: \code{folder_date} (date in the folder name), \code{epoch} (date used by
-\code{\link[=generate_Mosa]{generate_Mosa()}}, NA if the folder is ignored), \code{n_images}, \code{exif_days} (days found in the EXIF, with the number of
+\item \code{folders}: one row per subfolder: \code{folder_date} (date in the folder name), \code{drone} (end of the folder name, ""
+for the main drone), \code{camera} (camera of most images), \code{epoch} (name of the mosaic, NA if the folder is
+ignored), \code{n_images}, \code{exif_days} (days found in the EXIF, with the number of
 images), \code{n_days}, \code{first_shot}, \code{last_shot}, \code{n_duplicates}, \code{n_no_gps}, \code{status} ("ok", "check" or "ignored")
 and \code{notes};
-\item \code{images}: one row per image: \code{folder}, \code{file}, \code{folder_date}, \code{exif_datetime}, \code{exif_day}, \code{gps}, \code{duplicate_of}.
+\item \code{images}: one row per image: \code{folder}, \code{file}, \code{folder_date}, \code{exif_datetime}, \code{exif_day}, \code{gps}, \code{camera},
+\code{duplicate_of};
+\item \code{cameras}: one row per camera and drone name: \code{camera}, \code{drone}, \code{n_folders}, \code{n_images}, \code{first}, \code{last} (dates).
 }
 }
 \description{
 Reads the EXIF of all the images of \code{path_in} (one subfolder per date, e.g. \code{RGB_20250101}) and reports, for each
-subfolder, the days on which the images were taken, the first and last shot, the images without GPS tags and the
-image files found twice. Nothing is changed and no error is raised: it is a check to run before \code{\link[=generate_Mosa]{generate_Mosa()}}.
+subfolder, the days on which the images were taken, the first and last shot, the camera (EXIF make and model), the
+images without GPS tags and the image files found twice. Nothing is changed and no error is raised: it is a check
+to run before \code{\link[=generate_mosaics]{generate_mosaics()}}.
+
+\strong{Drones.} \code{\link[=plan_mosaics]{plan_mosaics()}} puts each drone in its own chunks, and recognises the drone from the end of the folder
+name (\code{RGB_20250115_M4E}: drone "M4E"; \code{RGB_20250115}: main drone). \code{check_flights()} compares the folder names
+with the cameras of the images, and warns when a folder named as the main drone (or as another drone) contains
+another camera than the other folders of that name: it would be processed in the same chunks. Rename the folder
+(add the drone at the end) to process it apart, or keep it to process the cameras together (the colour gains are
+then computed for all the images together, and the vignetting per camera).
 
 The subfolder defines the date: in \code{\link[=generate_Mosa]{generate_Mosa()}}, all the images of a subfolder make one mosaic, even if some of
 them were taken on another day (e.g. a flight interrupted by rain and finished the next day). \code{check_flights()} only

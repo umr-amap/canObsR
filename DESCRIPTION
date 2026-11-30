@@ -18,9 +18,12 @@ RoxygenNote: 7.3.2
 Depends:
     R (>= 4.0)
 Imports:
+    graphics,
+    grDevices,
     jsonlite,
     processx (>= 3.5),
     sf,
+    stats,
     terra,
     tools,
     utils

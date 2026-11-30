@@ -191,6 +191,8 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
 #' @param keep_dem logical. Also saves the elevation models (DSM), in `out_dir/dem` (ODM: computing time + 10-20 %).
 #' @param tmp_dir character. Folder for the temporary files (tens of GB for large sites): on a disk with space.
 #'   Default: `out_dir/_tmp`.
+#' @param settings the result of [suggest_settings()] (or a list of options): its settings are used for the
+#'   arguments and options not given in the call.
 #' @param n_cores Threads of ODM: an integer, or `"auto"` (default): the processors minus a few left free for the
 #'   computer, within the free memory: the SfM of a chunk needs about 1.4 GB per thread (feature detection) and uses
 #'   at most 16 threads (more slow down its matching), the processing of each date much less memory (e.g. laptop
@@ -227,9 +229,20 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
 #'                  tmp_dir = "E:/tmp", chunk_size = 6, keypoint_limit = 20000)
 #' }
 generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"), resolution = 0.05,
-                             crs = "auto", keep_dem = FALSE, tmp_dir = NULL, n_cores = "auto", ...) {
+                             crs = "auto", keep_dem = FALSE, tmp_dir = NULL, n_cores = "auto", settings = NULL, ...) {
    engine <- match.arg(engine)
-   opt <- .check_options(list(...))
+   dots <- list(...)
+   if (!is.null(settings)) {                         # suggest_settings(): used for what is not given here
+      if (!inherits(settings, "canobs_settings") && !is.list(settings))
+         stop("settings: the result of suggest_settings() (or a list of options).", call. = FALSE)
+      s <- if (inherits(settings, "canobs_settings")) settings$settings else settings
+      for (nm in intersect(names(s), names(.mosaic_options))) if (is.null(dots[[nm]]) && !is.null(s[[nm]])) dots[[nm]] <- s[[nm]]
+      if (missing(tmp_dir) && !is.null(s$tmp_dir)) tmp_dir <- s$tmp_dir
+      if (missing(n_cores) && !is.null(s$n_cores)) n_cores <- s$n_cores
+      message("settings: ", paste(names(dots), vapply(dots, function(v) paste(format(v), collapse = ","), ""),
+                                  sep = " = ", collapse = ", "))
+   }
+   opt <- .check_options(dots)
    opt$on_error <- match.arg(opt$on_error, c("continue", "stop"))
    if (!dir.exists(flights_dir)) stop("Folder not found: ", flights_dir, call. = FALSE)
    if (is.null(canobs_config())) stop("Run canobsR::canobs_setup() first.", call. = FALSE)
@@ -376,9 +389,10 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
 # image at half the image size, 4 x less at 1/4; each date is emptied once its mosaic is made). At least one date at
 # a time; the dates in parallel are limited by the free disk.
 .chunk_disk_gb <- function(rows, staged = FALSE, depth = 2) {
+   p <- .perf                                   # measured on Mbalmayo, 30/11/2026 (see suggest_settings.R)
    n <- sum(rows$n_images)
    n_epoch <- max(tapply(rows$n_images, rows$epoch, sum))
-   n * (0.055 + if (staged) 0.010 else 0) + (0.1 + 0.1 * (2 / max(1, depth))^2) * n_epoch + 10
+   n * (p$disk_block + if (staged) p$disk_stage else 0) + (p$disk_epoch + p$disk_dmap * (2 / max(1, depth))^2) * n_epoch + 10
 }
 
 # Copies the images (only) of some flight folders to a local folder, keeping the sub-folders; the files already there

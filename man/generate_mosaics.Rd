@@ -13,6 +13,7 @@ generate_mosaics(
   keep_dem = FALSE,
   tmp_dir = NULL,
   n_cores = "auto",
+  settings = NULL,
   ...
 )
 }
@@ -35,10 +36,13 @@ WGS 84 / UTM zone of the site, from the GPS positions of the images.}
 Default: \verb{out_dir/_tmp}.}
 
 \item{n_cores}{Threads of ODM: an integer, or \code{"auto"} (default): the processors minus a few left free for the
-computer, within the free memory: the SfM of a chunk needs about 1.3 GB per thread (feature detection), the
-processing of each date much less (e.g. laptop with 28 processors and 18 GB free: 11 and 25 threads). The
-choices are printed. Metashape
+computer, within the free memory: the SfM of a chunk needs about 1.4 GB per thread (feature detection) and uses
+at most 16 threads (more slow down its matching), the processing of each date much less memory (e.g. laptop
+with 28 processors and 18 GB free: 11 and 25 threads). The choices are printed. Metashape
 manages its processors itself.}
+
+\item{settings}{the result of \code{\link[=suggest_settings]{suggest_settings()}} (or a list of options): its settings are used for the
+arguments and options not given in the call.}
 
 \item{...}{Advanced options (an unknown name is an error):
 \itemize{
@@ -47,7 +51,8 @@ manages its processors itself.}
 \item run: \code{chunks} (ids of the chunks to process, default all), \code{on_error} ("continue" or "stop"),
 \code{keep_projects} (FALSE), \code{project_dir} (folder of the photogrammetric projects, default \code{out_dir/projects};
 on the disk of the images for hard links), \code{stage_dir} (NULL: if given, the images of each chunk are first
-copied there, then deleted: only useful when the images are on a slow network drive), \code{site_name} ("",
+copied there (image files only), with its project; they are deleted once the chunk is done: for images on a
+network drive), \code{site_name} ("",
 prefix of the file names), \code{overwrite} (FALSE: TRUE makes again the mosaics already made);
 \item photogrammetry, see \code{\link[=generate_Mosa]{generate_Mosa()}}: \code{keypoint_limit} (ODM 10000, Metashape 100000), \code{tiepoint_limit},
 \code{calibrate_col}, \code{calibrate_col_by}, \code{calibrate_vignetting}, \code{from_mesh}, \code{downscale_factor_alignement},
@@ -56,7 +61,8 @@ prefix of the file names), \code{overwrite} (FALSE: TRUE makes again the mosaics
 \item resources: \code{max_memory_gb} (memory ODM may use, for \code{n_cores = "auto"}; default 75 \% of the RAM),
 \code{monitor} (FALSE: TRUE records the use of the processors, RAM and GPU every 5 s in
 \verb{logs/resources_<chunk>.csv}, and prints a table per step of ODM), \code{parallel_epochs} ("auto": dates of a
-chunk processed at the same time after its SfM, as many as the free memory allows, see \code{\link[=generate_Mosa]{generate_Mosa()}}).
+chunk processed at the same time after its SfM, as many as the free memory allows, see \code{\link[=generate_Mosa]{generate_Mosa()}}),
+\code{sfm_cores} (threads of the SfM block, "auto" or an integer, see \code{\link[=generate_Mosa]{generate_Mosa()}}).
 }}
 }
 \value{

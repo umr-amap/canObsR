@@ -919,7 +919,7 @@ def epoch_memory_gb(n_images, downscale_factor_depth_map=2):
 def epoch_disk_gb_per_image(downscale_factor_depth_map=2):
     """Disk of an epoch being processed, per 20 Mpx image (estimate; R: .chunk_disk_gb): colour-corrected images,
     point cloud, mesh, texture ~0.1 GB; depth maps ~0.1 GB at half the image size, 4 x less at 1/4."""
-    return 0.1 + 0.1 * (2 / max(1, int(downscale_factor_depth_map))) ** 2
+    return 0.23 + 0.11 * (2 / max(1, int(downscale_factor_depth_map))) ** 2      # measured: Mbalmayo, 30/11/2026
 
 
 def _parallel_epochs(parallel_epochs, epochs, downscale_factor_depth_map, max_memory_gb, n_cores, workdir=None):

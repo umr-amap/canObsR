@@ -229,3 +229,69 @@ def with_fewer_processes(fn, n, log=print, what='AROSICS'):
             if not _pool_failure(e) or k == 1:
                 raise
             tried.append(k)
+
+
+def commit_gb():
+    """Windows: (commit limit, commit available) in GB = RAM + page file: a program that asks for more memory than
+    the commit available fails even if the RAM is not full (OpenMVS 'out of memory'). (None, None) elsewhere."""
+    if sys.platform != 'win32':
+        return None, None
+    try:
+        import ctypes
+
+        class MEMORYSTATUSEX(ctypes.Structure):
+            _fields_ = [('dwLength', ctypes.c_ulong), ('dwMemoryLoad', ctypes.c_ulong),
+                        ('ullTotalPhys', ctypes.c_ulonglong), ('ullAvailPhys', ctypes.c_ulonglong),
+                        ('ullTotalPageFile', ctypes.c_ulonglong), ('ullAvailPageFile', ctypes.c_ulonglong),
+                        ('ullTotalVirtual', ctypes.c_ulonglong), ('ullAvailVirtual', ctypes.c_ulonglong),
+                        ('sullAvailExtendedVirtual', ctypes.c_ulonglong)]
+        st = MEMORYSTATUSEX()
+        st.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st))
+        return st.ullTotalPageFile / 1e9, st.ullAvailPageFile / 1e9
+    except Exception:  # noqa: BLE001
+        return None, None
+
+
+def cpu_score(repeat=3):
+    """Speed of one core: seconds for 10 million iterations of a Python loop (verzy, Xeon Silver 4216: 1.72 s;
+    laptop i7-13850HX: 0.63 s). Measured on 3 million iterations, best of `repeat`."""
+    import time
+    best = None
+    for _ in range(repeat):
+        t, s = time.perf_counter(), 0
+        for i in range(3_000_000):
+            s += i * i % 7
+        dt = time.perf_counter() - t
+        best = dt if best is None else min(best, dt)
+    return round(best * 10 / 3, 2)
+
+
+def is_remote(path):
+    """True if path is on a network drive (Windows: UNC path or mapped network drive)."""
+    p = os.path.abspath(path)
+    if p.startswith('\\\\') or p.startswith('//'):
+        return True
+    if sys.platform == 'win32':
+        try:
+            import ctypes
+            return ctypes.windll.kernel32.GetDriveTypeW(os.path.splitdrive(p)[0] + '\\') == 4   # DRIVE_REMOTE
+        except Exception:  # noqa: BLE001
+            return False
+    return False
+
+
+def machine_report(paths=None, benchmark=True):
+    """Resources of the computer for suggest_settings(): processors, RAM, commit limit (Windows), NVIDIA GPU, power,
+    speed of one core, free disk and network drive for each path."""
+    total, avail = ram_gb()
+    climit, cavail = commit_gb()
+    gpus = nvidia_status()
+    out = {'platform': sys.platform, 'cores': cores(), 'ram_total_gb': total, 'ram_available_gb': avail,
+           'commit_limit_gb': climit, 'commit_available_gb': cavail, 'memory_budget_gb': memory_budget(),
+           'gpus': gpus, 'power_warning': power_warning(), 'power_plan_note': power_plan_note(),
+           'cpu_score': cpu_score() if benchmark else None, 'disks': {}}
+    free = disk_free_gb(paths or [])
+    for p in paths or []:
+        out['disks'][p] = {'free_gb': free.get(p), 'remote': is_remote(p)}
+    return out

@@ -56,3 +56,32 @@ def list_flights(flights_dir, count_images=True):
         rec['n_images'] = n
         out.append(rec)
     return out
+
+
+def data_report(flights_dir):
+    """
+    Flight folders for suggest_settings(): list_flights() plus, from the first image of each folder, the camera
+    (EXIF make and model) and the image size (megapixels).
+    """
+    from .timesift_odm import camera_of
+    out = list_flights(flights_dir)
+    for rec in out:
+        rec['camera'], rec['megapixels'] = None, None
+        if not rec['epoch'] or not rec['n_images']:
+            continue
+        first = None
+        for root, dirs, files in os.walk(os.path.join(flights_dir, rec['folder'])):
+            dirs[:] = sorted(x for x in dirs if x not in RESERVED)
+            imgs = sorted(f for f in files if f.lower().endswith(IMG_EXT))
+            if imgs:
+                first = os.path.join(root, imgs[0])
+                break
+        if first:
+            rec['camera'] = camera_of(first)
+            try:
+                from PIL import Image
+                with Image.open(first) as im:
+                    rec['megapixels'] = round(im.size[0] * im.size[1] / 1e6, 1)
+            except Exception:  # noqa: BLE001
+                pass
+    return out

@@ -36,7 +36,10 @@ generate_Mosa(
   n_cores = "auto",
   max_memory_gb = "auto",
   monitor_file = NULL,
-  parallel_epochs = "auto"
+  parallel_epochs = "auto",
+  sfm_cores = "auto",
+  clean_epochs = FALSE,
+  report_file = NULL
 )
 }
 \arguments{
@@ -131,8 +134,8 @@ slower, without any message. With \code{TRUE} (default), when an NVIDIA driver i
 (rights on the ODM folder), or with \code{FALSE}, a warning is given.}
 
 \item{n_cores}{Threads of ODM: an integer, or \code{"auto"} (default): the processors minus a few left free, limited by
-the free memory (SfM: about 1.3 GB per thread for the feature detection; epochs: about 0.3 GB per thread with
-\code{downscale_factor_depth_map = 2}). Metashape manages its processors and GPU itself.}
+the free memory (SfM: about 1.4 GB per thread for the feature detection, at most 16 threads, see \code{sfm_cores};
+epochs: about 0.3 GB per thread with \code{downscale_factor_depth_map = 2}). Metashape manages its processors and GPU itself.}
 
 \item{max_memory_gb}{Memory (GB) that ODM may use, for \code{n_cores = "auto"}. \code{"auto"} (default): 75 \% of the RAM.}
 
@@ -143,6 +146,17 @@ with the step that runs; a table per step is printed at the end (to find what li
 a share of the threads: an integer, or \code{"auto"} (default): as many as the free memory allows (about 3 GB +
 0.27 GB per image of the largest date, depth maps at half size), at most one per 8 processors and one per
 1.5 GB of GPU memory. 1 on a laptop with 34 GB, 3 or 4 on a server with 100 GB.}
+
+\item{sfm_cores}{ODM: threads of the SfM block (feature detection and matching of all the dates): \code{"auto"}
+(default: as \code{n_cores}, limited by the memory, about 1.4 GB per thread, and at most 16) or an integer, which can
+only lower it. The matching of OpenSfM runs in Python threads that compete with each other: on a 64-thread
+server, it took 18.9 min with 50 threads and 2.8 min with 16 (133 images).}
+
+\item{clean_epochs}{ODM: empties the project of each date as soon as its mosaic is copied (frees the disk
+during the chunk). \code{generate_mosaics()} sets it, unless \code{keep_projects = TRUE}.}
+
+\item{report_file}{character. ODM: JSON file written at the end of the chunk (cameras, images aligned per date,
+parts of the SfM block, colour calibration, time per date); \code{generate_mosaics()} prints it.}
 }
 \value{
 None (metashape) or, invisibly, the paths of the orthomosaics (odm).
