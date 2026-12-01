@@ -5,8 +5,8 @@
 \title{Orthomosaics of a long series of drone flights}
 \usage{
 generate_mosaics(
-  flights_dir,
-  out_dir,
+  plan,
+  out_dir = NULL,
   engine = c("odm", "metashape"),
   resolution = 0.05,
   crs = "auto",
@@ -14,14 +14,17 @@ generate_mosaics(
   tmp_dir = NULL,
   n_cores = "auto",
   settings = NULL,
+  flights_dir = NULL,
   ...
 )
 }
 \arguments{
-\item{flights_dir}{character. Folder with one subfolder per flight, named \verb{<prefix>_<YYYYMMDD>[_<drone>]} (see
-\code{\link[=check_flights]{check_flights()}} and \code{\link[=plan_mosaics]{plan_mosaics()}}).}
+\item{plan}{the plan of the chunks: the result of \code{\link[=plan_mosaics]{plan_mosaics()}} (or a data.frame edited from it), or the path
+of a plan in CSV (see the section Plan made or edited by hand of \code{\link[=plan_mosaics]{plan_mosaics()}}). A folder of flights is
+also accepted: it is then planned by \code{\link[=plan_mosaics]{plan_mosaics()}} with the options of the plan below.}
 
-\item{out_dir}{character. Output folder of the series.}
+\item{out_dir}{character. Output folder of the series. Default: the one of the plan (\code{plan_mosaics()}), or the
+folder of the CSV file.}
 
 \item{engine}{character. \code{"odm"} (OpenDroneMap, default) or \code{"metashape"} (licence needed).}
 
@@ -44,6 +47,8 @@ manages its processors itself.}
 \item{settings}{the result of \code{\link[=suggest_settings]{suggest_settings()}} (or a list of options): its settings are used for the
 arguments and options not given in the call.}
 
+\item{flights_dir}{character. Folder of the flight folders, for a plan without the column \code{flights_dir}.}
+
 \item{...}{Advanced options, by name (an unknown name is an error); all have a default value, listed in the
 sections below: plan of the chunks, run, photogrammetry, resources.}
 }
@@ -52,8 +57,13 @@ Invisibly, the journal (data.frame, one row per epoch: \code{chunk}, \code{epoch
 \code{file}, \code{message}).
 }
 \description{
-Makes one orthomosaic per date (and drone) for all the flights of a site, with the Time-SIFT method, chunk of
-dates by chunk of dates (see \code{\link[=plan_mosaics]{plan_mosaics()}}), with OpenDroneMap (default) or Agisoft Metashape.
+Makes one orthomosaic per date (and drone) for all the flights of a plan, with the Time-SIFT method, chunk of
+dates by chunk of dates, with OpenDroneMap (default) or Agisoft Metashape. The plan (the chunks of dates) is made
+first by \code{\link[=plan_mosaics]{plan_mosaics()}}, and can be looked at and edited before:
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{plan <- plan_mosaics(flights_dir, out_dir)
+generate_mosaics(plan)
+}\if{html}{\out{</div>}}
 
 Designed for long series (100 dates and more, hundreds of hectares at 5 cm) on a single computer:
 \itemize{
@@ -62,7 +72,8 @@ after an interruption (crash, power cut, Esc): the mosaics already made are skip
 restarts from its last finished step;
 \item \strong{errors}: by default, a chunk that fails is recorded with its error and the next chunk starts
 (\code{on_error = "stop"} stops). Run the command again to retry the failed chunks only;
-\item \strong{new flights}: add the new flight folders and run the command again: they are planned in new chunks;
+\item \strong{new flights}: add the new flight folders, run \code{\link[=plan_mosaics]{plan_mosaics()}} again (the chunks already planned are kept,
+the new dates make new chunks), then \code{generate_mosaics()};
 \item \strong{progress and report}: progress of the chunks with an estimated remaining time; a report at the end; the full
 output of each chunk in \verb{out_dir/logs/};
 \item \strong{disk space}: the images are not copied. ODM needs them in its project folder: they are hard-linked there
@@ -75,7 +86,7 @@ Output folder: \verb{orthomosaics/} (one GeoTIFF per epoch, e.g. \verb{20250101.
 }
 \section{Options of the plan}{
 
-Used when the plan is made (first run, see \code{\link[=plan_mosaics]{plan_mosaics()}}):
+Only used when \code{plan} is a folder of flights (see \code{\link[=plan_mosaics]{plan_mosaics()}}):
 \itemize{
 \item \code{chunk_size} (10): largest number of dates per chunk; the chunks of a drone have even sizes;
 \item \code{split_drones} (TRUE): one drone per chunk (drone = end of the folder name);
@@ -128,7 +139,9 @@ the sun sensor;
 (information only);
 \item \code{odm_path} (NULL): ODM launcher (\code{run.bat} on Windows, \code{run.sh} on Linux), image name with docker, image file
 with apptainer. Default: found by \code{\link[=canobs_setup]{canobs_setup()}};
-\item \code{odm_runner} ("native"): \code{"native"}, \code{"docker"} or \code{"apptainer"} (clusters);
+\item \code{odm_runner} ("auto": the ODM installed, else docker, else apptainer): \code{"native"}, \code{"docker"} (image
+\code{opendronemap/odm}, or \code{opendronemap/odm:gpu} with an NVIDIA GPU) or \code{"apptainer"} (clusters: \code{odm_path} = the
+\code{.sif} image);
 \item \code{odm_args} (NULL): other options passed to ODM, e.g. \code{c("--matcher-neighbors", "16")};
 \item \code{odm_gpu_fix} (TRUE): Windows, renames the dummy \code{nvcuda.dll} of the ODM installer that hides the NVIDIA GPU.
 }
@@ -170,11 +183,13 @@ The Time-SIFT method: Feurer D., Vinatier F. (2018), ISPRS Journal of Photogramm
 
 \examples{
 \dontrun{
-generate_mosaics("D:/bouamir/1_flights", "D:/bouamir/2_mosaics")
-# later, after new flights, or after an interruption: the same command
-generate_mosaics("D:/bouamir/1_flights", "D:/bouamir/2_mosaics")
+plan <- plan_mosaics("D:/bouamir/1_flights", "D:/bouamir/2_mosaics")
+plan                                   # look at the chunks (edit them if needed)
+generate_mosaics(plan)
+# after an interruption: the same command; after new flights: plan_mosaics() again, then generate_mosaics()
+# a plan edited in a spreadsheet
+generate_mosaics("D:/bouamir/2_mosaics/plan.csv")
 # advanced options
-generate_mosaics("D:/bouamir/1_flights", "D:/bouamir/2_mosaics", keep_dem = TRUE,
-                 tmp_dir = "E:/tmp", chunk_size = 6, keypoint_limit = 20000)
+generate_mosaics(plan, keep_dem = TRUE, tmp_dir = "E:/tmp", keypoint_limit = 20000)
 }
 }

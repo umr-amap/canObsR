@@ -11,7 +11,8 @@ plan_mosaics(
   split_drones = TRUE,
   order = c("random", "chronological"),
   seed = 1L,
-  overwrite = FALSE
+  overwrite = FALSE,
+  settings = NULL
 )
 }
 \arguments{
@@ -28,16 +29,26 @@ plan_mosaics(
 \item{seed}{integer. Seed of the random order (same plan when run again).}
 
 \item{overwrite}{logical. Plans again all the dates (the chunks already planned are not kept).}
+
+\item{settings}{the result of \code{\link[=suggest_settings]{suggest_settings()}}: its \code{chunk_size} is used if \code{chunk_size} is not given.}
 }
 \value{
-Invisibly, the plan: a data.frame with one row per flight folder (\code{chunk}, \code{epoch}, \code{date}, \code{drone},
-\code{folder}, \code{n_images}).
+The plan (class \code{canobs_plan}, printed as a summary per chunk): a data.frame with one row per flight
+folder: \code{chunk}, \code{epoch} (name of the mosaic), \code{date}, \code{drone}, \code{folder}, \code{n_images}, \code{flights_dir}. Its folder
+of results is kept (\code{attr(plan, "out_dir")}).
 }
 \description{
 Time-SIFT processes several dates together (one photogrammetric block), which makes their mosaics consistent
 with each other; but a block of 100 dates would not fit in memory. The dates of a site are therefore processed by
-chunks of \code{chunk_size} dates. \code{plan_mosaics()} decides these chunks and writes them in \code{plan.csv}, in \code{out_dir}.
-\code{\link[=generate_mosaics]{generate_mosaics()}} follows this plan (it calls \code{plan_mosaics()} itself if there is no plan yet).
+chunks of \code{chunk_size} dates. \code{plan_mosaics()} decides these chunks, writes them in \code{out_dir/plan.csv} and returns
+the plan, which is then given to \code{\link[=generate_mosaics]{generate_mosaics()}}:
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{plan <- plan_mosaics(flights_dir, out_dir)     # look at it, edit it if needed
+generate_mosaics(plan)
+}\if{html}{\out{</div>}}
+
+The plan is a table with one row per flight folder; it can be edited (in R, or \code{plan.csv} in a spreadsheet) or
+made by hand, before its chunks are processed: see section Plan made or edited by hand.
 \itemize{
 \item \strong{Drones}: by default, a chunk only contains flights of the same drone (cameras with different colours and
 geometry in one block degrade the colour calibration and the matching). \code{split_drones = FALSE} allows mixed
@@ -45,16 +56,34 @@ chunks (with a warning).
 \item \strong{Order}: \code{"random"} (default) spreads the dates of each chunk over the whole period (seasons, years), so that
 every chunk contains varied conditions; \code{"chronological"} makes chunks of consecutive dates.
 \item \strong{New flights}: when the plan already exists, the chunks already planned are kept as they are, and the new
-dates make new chunks. The plan can also be edited by hand (column \code{chunk}) before running \code{\link[=generate_mosaics]{generate_mosaics()}}.
+dates make new chunks: run \code{plan_mosaics()} again, then \code{\link[=generate_mosaics]{generate_mosaics()}}.
 }
 
 The flight folders are named \verb{<prefix>_<YYYYMMDD>[_<drone>]}, e.g. \code{RGB_20250101} (main drone of the site) and
 \code{RGB_20250115_Matrice4E}. A mosaic is made for each epoch: the date, followed by the drone if the folder names
 one (\code{20250101}, \verb{20250115_Matrice4E}).
 }
+\section{Plan made or edited by hand}{
+
+\code{\link[=generate_mosaics]{generate_mosaics()}} takes the plan as an R table or as the path of a CSV file. Only two columns are needed:
+\code{chunk} (any name) and \code{folder} (flight folder), plus \code{flights_dir} (folder of the flight folders) as a column or
+given to \code{\link[=generate_mosaics]{generate_mosaics()}}. The other columns are filled from the folders: \code{epoch} (name of the mosaic: the
+date, and the drone, of the folder name), \code{date}, \code{drone}, \code{n_images}. Several folders of the same epoch (two
+flights of the same day) make one mosaic and must be in the same chunk. Edit only the chunks not processed yet:
+the chunks already processed keep their mosaics.
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{plan <- plan_mosaics(flights_dir, out_dir)
+plan$chunk[plan$epoch == "20230105"] <- "chunk_002"      # move a date to another chunk
+generate_mosaics(plan)
+
+generate_mosaics("D:/site/my_plan.csv", out_dir)         # a plan made in a spreadsheet
+}\if{html}{\out{</div>}}
+}
+
 \examples{
 \dontrun{
 plan <- plan_mosaics("D:/bouamir/1_flights", "D:/bouamir/2_mosaics", chunk_size = 8)
-table(plan$chunk)
+plan                       # chunks, dates, images, period
+generate_mosaics(plan)
 }
 }

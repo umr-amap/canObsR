@@ -543,13 +543,21 @@ def odm_command(runner, odm_path, datasets_dir, project, options):
             raise FileNotFoundError(f'ODM launcher not found: {odm_path} (expected run.bat on Windows, run.sh on Linux)')
         return [odm_path, '--project-path', datasets_dir, project] + options
     if runner == 'docker':
-        return ['docker', 'run', '-i', '--rm', '-v', f'{datasets_dir}:/datasets', odm_path or 'opendronemap/odm',
-                '--project-path', '/datasets', project] + options
+        image = odm_path or 'opendronemap/odm'
+        cmd = ['docker', 'run', '-i', '--rm', '-v', f'{datasets_dir}:/datasets']
+        # Linux/macOS: run as the user, so that the files written by ODM can be changed and deleted afterwards by
+        # canobspy (colour corrections, cleaning); CANOBS_DOCKER_ROOT=1 keeps the default user of the image (root)
+        if hasattr(os, 'getuid') and os.environ.get('CANOBS_DOCKER_ROOT') != '1':
+            cmd += ['--user', f'{os.getuid()}:{os.getgid()}', '-e', 'HOME=/tmp']
+        if 'gpu' in image.split(':')[-1]:          # opendronemap/odm:gpu needs the NVIDIA container toolkit
+            cmd += ['--gpus', 'all']
+        return cmd + [image, '--project-path', '/datasets', project] + options
     if runner == 'apptainer':
         if not odm_path:
             raise ValueError('With runner="apptainer", odm_path must be the ODM image (.sif file or docker://opendronemap/odm)')
-        return ['apptainer', 'run', '--bind', f'{datasets_dir}:/datasets', odm_path,
-                '--project-path', '/datasets', project] + options
+        nv = ['--nv'] if shutil.which('nvidia-smi') else []   # NVIDIA driver of the host inside the container
+        return ['apptainer', 'run'] + nv + ['--bind', f'{datasets_dir}:/datasets', odm_path,
+                                           '--project-path', '/datasets', project] + options
     raise ValueError(f"Unknown runner '{runner}' (native, docker or apptainer)")
 
 

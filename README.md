@@ -50,7 +50,7 @@ guide](https://umr-amap.github.io/canobsR/articles/Installation-guide.html).
 ## A typical run
 
 The flights of a site are in one folder, one subfolder per flight, named
-with its date: `RGB_20250115`, `RGB_20250129`… (see below). The five
+with its date: `RGB_20250115`, `RGB_20250129`… (see below). The six
 steps:
 
 ``` r
@@ -62,11 +62,13 @@ out     <- "D:/my_site/2_mosaics"
 chk <- check_flights(flights)
 # 2. settings for this computer and these data
 s <- suggest_settings(flights, out_dir = out)
-# 3. orthomosaics, chunk by chunk (Time-SIFT)
-generate_mosaics(flights, out, settings = s)
-# 4. co-registration of the chunks
+# 3. plan of the chunks of dates (plan.csv): look at it, edit it if needed
+plan <- plan_mosaics(flights, out, settings = s)
+# 4. orthomosaics, chunk by chunk (Time-SIFT)
+generate_mosaics(plan, settings = s)
+# 5. co-registration of the chunks
 align_mosaics(file.path(out, "orthomosaics"), file.path(out, "aligned"))
-# 5. 50 cm mosaics and spectral indices
+# 6. 50 cm mosaics and spectral indices
 aggregate_mosaics(file.path(out, "aligned"), file.path(out, "mosaics_50cm"),
                   indices = c("GCC", "VARI"))
 ```
@@ -76,12 +78,16 @@ aggregate_mosaics(file.path(out, "aligned"), file.path(out, "mosaics_50cm"),
 2.  `suggest_settings()` measures the computer (processors, memory, GPU,
     disk) and the data (dates, images per date), estimates time, memory
     and disk for several chunk sizes, and suggests the settings.
-3.  `generate_mosaics()` plans the chunks of dates (`plan.csv`) and
-    makes one orthomosaic per date with Time-SIFT, chunk by chunk. It
-    can stop and resume: the mosaics already made are kept.
-4.  `align_mosaics()` co-registers the mosaics of all the chunks on one
+3.  `plan_mosaics()` shares the dates in chunks (10 dates by default,
+    spread over the whole series) and writes the plan in `plan.csv`. The
+    plan can be edited in R or in a spreadsheet, or made by hand, before
+    processing.
+4.  `generate_mosaics()` makes one orthomosaic per date with Time-SIFT,
+    chunk by chunk of the plan. It can stop and resume: the mosaics
+    already made are kept.
+5.  `align_mosaics()` co-registers the mosaics of all the chunks on one
     geometry (AROSICS, one transformation per chunk).
-5.  `aggregate_mosaics()` makes lighter mosaics (0.5 m by default) with
+6.  `aggregate_mosaics()` makes lighter mosaics (0.5 m by default) with
     the spectral indices chosen (`rgb_indices()` lists them).
 
 ## The folder of flights

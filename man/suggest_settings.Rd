@@ -47,7 +47,7 @@ Measures the computer it runs on (processors, speed of one core, RAM, virtual me
 network drives) and reads the flight folders (dates, images per date, cameras, drones), then estimates, with a
 model built on the measures of the package on a laptop and a server (November 2026), the time, memory and disk
 needed for several chunk sizes. It prints a summary, the suggested settings and draws the estimates; the result
-can be given to \code{\link[=generate_mosaics]{generate_mosaics()}} (\verb{settings = }), or the settings typed by hand.
+can be given to \code{\link[=plan_mosaics]{plan_mosaics()}} and \code{\link[=generate_mosaics]{generate_mosaics()}} (\verb{settings = }), or the settings typed by hand.
 
 The estimates are indicative (low and high bounds: about -25 \% / +40 \%, wider for blocks larger than those
 measured): they are for ODM; Metashape is usually faster for the SfM of large blocks.
@@ -55,6 +55,7 @@ measured): they are for ODM; Metashape is usually faster for the SfM of large bl
 \examples{
 \dontrun{
 s <- suggest_settings("X:/drone/Mbalmayo", out_dir = "E:/Mbalmayo/mosaics", stage_dir = "E:/Mbalmayo/stage")
-generate_mosaics("X:/drone/Mbalmayo", "E:/Mbalmayo/mosaics", settings = s, chunks = "chunk_001")
+plan <- plan_mosaics("X:/drone/Mbalmayo", "E:/Mbalmayo/mosaics", settings = s)
+generate_mosaics(plan, settings = s, chunks = "chunk_001")
 }
 }

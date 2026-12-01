@@ -90,7 +90,7 @@
 #'   and listed in a message. Folders whose name starts with "." or "_", and `time-sift-block`, are always ignored.
 #' @param engine character. Photogrammetry software used: "odm" (OpenDroneMap, default) or "metashape".
 #' @param odm_path character. Only for `engine = "odm"`. With `odm_runner = "native"`, path to the ODM launcher (`run.bat` on Windows, `run.sh` on Linux). By default, the option `canobsR.odm_path`, then the environment variable `ODM_PATH`, then `C:/ODM/run.bat`. With "docker", name of the image (default "opendronemap/odm"). With "apptainer", path to the image file.
-#' @param odm_runner character. How ODM is launched: "native" (default), "docker" or "apptainer" (clusters).
+#' @param odm_runner character. How ODM is launched: "auto" (default: native if found, else docker, else apptainer), "native", "docker" or "apptainer" (clusters).
 #' @param odm_args character vector. Additional options passed to ODM, e.g. `c("--matcher-neighbors", "16")`.
 #' @param overwrite logical. Only for `engine = "odm"`. Deletes the existing ODM projects before running, instead of resuming.
 #' @param check_dates logical. Only for `engine = "odm"`. Reports the folders whose images were taken on several days or
@@ -164,7 +164,7 @@
                        suffix = "", folder_names = NULL,
                        calibrate_col_by = c("chunk", "date"),
                        engine = c("odm", "metashape"),
-                       odm_path = NULL, odm_runner = c("native", "docker", "apptainer"),
+                       odm_path = NULL, odm_runner = c("auto", "native", "docker", "apptainer"),
                        odm_args = NULL, overwrite = FALSE, check_dates = TRUE,
                        tempdir_custom = getOption("canobsR.tempdir", NULL),
                        keypoint_limit = NULL, tiepoint_limit = 10000L,
@@ -209,6 +209,12 @@
 
    # ---- engine = "odm" ----
    odm_runner <- match.arg(odm_runner)
+   if (odm_runner == "auto") {               # ODM installed (Windows, Linux), else docker, else apptainer
+      found <- if (is.null(odm_path)) .find_odm(canobs_config()$odm_path) else odm_path
+      odm_runner <- if (!is.null(found) && file.exists(found)) "native" else
+         if (nzchar(Sys.which("docker"))) "docker" else if (nzchar(Sys.which("apptainer"))) "apptainer" else "native"
+      if (odm_runner != "native") message("ODM runs with ", odm_runner, if (!is.null(odm_path)) paste0(" (", odm_path, ")"))
+   }
 
    # temporary files (terra, GDAL, ODM) in tempdir_custom, not in the R temporary folder of the system disk
    if (is.null(tempdir_custom)) {

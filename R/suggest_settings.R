@@ -64,7 +64,7 @@
 #' network drives) and reads the flight folders (dates, images per date, cameras, drones), then estimates, with a
 #' model built on the measures of the package on a laptop and a server (November 2026), the time, memory and disk
 #' needed for several chunk sizes. It prints a summary, the suggested settings and draws the estimates; the result
-#' can be given to [generate_mosaics()] (`settings = `), or the settings typed by hand.
+#' can be given to [plan_mosaics()] and [generate_mosaics()] (`settings = `), or the settings typed by hand.
 #'
 #' The estimates are indicative (low and high bounds: about -25 % / +40 %, wider for blocks larger than those
 #' measured): they are for ODM; Metashape is usually faster for the SfM of large blocks.
@@ -91,7 +91,8 @@
 #' @examples
 #' \dontrun{
 #' s <- suggest_settings("X:/drone/Mbalmayo", out_dir = "E:/Mbalmayo/mosaics", stage_dir = "E:/Mbalmayo/stage")
-#' generate_mosaics("X:/drone/Mbalmayo", "E:/Mbalmayo/mosaics", settings = s, chunks = "chunk_001")
+#' plan <- plan_mosaics("X:/drone/Mbalmayo", "E:/Mbalmayo/mosaics", settings = s)
+#' generate_mosaics(plan, settings = s, chunks = "chunk_001")
 #' }
 suggest_settings <- function(flights_dir, out_dir = NULL, stage_dir = NULL, quality = c("default", "fast"),
                              dates_per_chunk = 10, max_days_per_chunk = 4, plot = TRUE, benchmark = TRUE) {
@@ -234,7 +235,8 @@ print.canobs_settings <- function(x, ...) {
                    `dates tiled` = o$dates_tiled, fits = ifelse(o$fits, "yes", "no"),
                    ` ` = ifelse(o$chunk_size == s$chunk_size, "<--", ""), check.names = FALSE)
    cat(paste("  ", utils::capture.output(print(o, row.names = FALSE)), collapse = "\n"), "\n", sep = "")
-   cat("SETTINGS  generate_mosaics(flights_dir, out_dir, settings = <this object>) or:\n")
+   cat("SETTINGS  plan <- plan_mosaics(flights_dir, out_dir, settings = s); generate_mosaics(plan, settings = s)\n",
+       "          (s: this object), or by hand:\n", sep = "")
    cat("          chunk_size = ", s$chunk_size, ", downscale_factor_depth_map = ", s$downscale_factor_depth_map,
        ", n_cores = \"auto\", parallel_epochs = \"auto\", sfm_cores = \"auto\"",
        if (!is.null(s$stage_dir)) paste0(",\n          stage_dir = \"", s$stage_dir, "\""),

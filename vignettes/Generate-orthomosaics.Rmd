@@ -90,20 +90,115 @@ DATA      3 flights, 3 dates, 133 images; megapixels 20
 ESTIMATES (ODM, quality "default"; hours per chunk of the largest drone, days for the whole series)
     dates chunks images hours/chunk days/series disk GB RAM SfM RAM date dates tiled fits
         3      1    133 1 (0.8-1.4)   0 (0-0.1)      36       9       19           0  yes <--
-SETTINGS  generate_mosaics(flights_dir, out_dir, settings = <this object>) or:
+SETTINGS  plan_mosaics(flights_dir, out_dir, settings = s), then generate_mosaics(plan, settings = s), or:
           chunk_size = 3, downscale_factor_depth_map = 2, n_cores = "auto", parallel_epochs = "auto", ...
 ```
 
 The estimates come from a model fitted on the measures of the package on a laptop and a server (from 133 to 5115
 images per chunk): take them as orders of magnitude. The notes explain what limits the computer (disk, memory,
-time) and what to do. The object can be given to `generate_mosaics(..., settings = s)`: its settings are used for
-what is not given in the call.
+time) and what to do. The object can be given to `plan_mosaics(..., settings = s)` (chunk size) and to
+`generate_mosaics(plan, settings = s)`: its settings are used for what is not given in the call.
 
-## 4. Make the mosaics
+## 4. Plan the chunks
+
+### What a chunk changes
+
+All the dates of a chunk are aligned together in one photogrammetric block: their mosaics overlay to about
+**2 cm** (2.1 to 2.4 cm between dates on the test data, whatever the settings). Two chunks are two independent
+blocks, placed by the GPS of the drone: they can be shifted by **decimetres to metres** (1.8 m between two chunks
+of the test data), with a small local deformation. `align_mosaics()` brings all the chunks onto one geometry, to
+about the precision of AROSICS at 0.5 m (5 to 8 cm) (`vignette("Align-orthomosaics")`). So:
+
+* **more dates per chunk**: more dates consistent at 2 cm, fewer chunk boundaries to correct; but more memory and
+  a longer SfM per chunk (the matching grows faster than the number of images), and a failed chunk costs more;
+* **fewer dates per chunk**: lighter chunks, more boundaries left to `align_mosaics()`.
+
+The default, `chunk_size = 10`, suits sites of a few hundred images per date on a computer with 32 GB or more.
+<!-- to complete with the long-series test (30 dates in 2 and 3 chunks): time and memory per chunk, alignment left
+between chunks -->
+
+### Make the plan and look at it
+
+`plan_mosaics()` makes the plan, writes it in `out_dir/plan.csv` and returns it: look at it before processing
+anything.
 
 ```{r}
 out_dir <- "D:/bouamir/2_mosaics"
-generate_mosaics(flights_dir, out_dir)
+plan <- plan_mosaics(flights_dir, out_dir, chunk_size = 15)   # or settings = s (suggest_settings())
+plan
+```
+
+```
+Plan of 30 dates (9120 images) in 2 chunks -> D:/bouamir/2_mosaics
+     chunk      drone dates images    first     last
+ chunk_001 main drone    15   4580 20220427 20250910
+ chunk_002 main drone    15   4540 20220511 20251008
+```
+
+```{r}
+# images and period of each chunk
+aggregate(n_images ~ chunk, plan, sum)
+tapply(plan$date, plan$chunk, range)
+# dates per chunk and year
+table(plan$chunk, substr(plan$date, 1, 4))
+```
+
+The plan has one row per flight folder: `chunk`, `epoch` (name of the mosaic), `date`, `drone`, `folder`,
+`n_images`, `flights_dir` (`as.data.frame(plan)`). It is then given to `generate_mosaics(plan)`.
+
+How the dates are shared out:
+
+* **Chunks of even sizes**: the number of chunks is `ceiling(dates / chunk_size)`, and the dates are shared evenly
+  between them. 30 dates with `chunk_size = 10` give 3 chunks of 10; with `chunk_size = 12`, also 3 chunks of 10
+  (not 12 + 12 + 6); with `chunk_size = 15`, 2 chunks of 15.
+* **Random order** (default, `order = "random"`, the same plan for the same `seed`): each chunk takes dates from the
+  whole series (all seasons, all years). Every chunk then faces the same variety of conditions (leaves, light,
+  haze), and each season is covered by several chunks, which helps `align_mosaics()`: consecutive dates often
+  belong to different chunks, and every chunk boundary is measured between dates close in time.
+* **Chronological order** (`order = "chronological"`): chunks of consecutive dates (the 10 first, the 10 next...).
+  The mosaics of a period are consistent at 2 cm, but the chunks meet at few dates, and a chunk of the dry season
+  only may match less well.
+* **One drone per chunk** (default): different cameras in one block degrade the colour calibration and the
+  matching. The dates of each drone are planned separately (`split_drones = FALSE`: mixed chunks, with a
+  warning).
+
+### Change the plan
+
+The plan can be edited, in R or as a CSV file in a spreadsheet, **before the chunks concerned are processed**:
+
+```{r}
+plan$chunk[plan$epoch == "20230105"] <- "chunk_002"          # move a date to another chunk
+generate_mosaics(plan)
+
+# or: edit plan.csv (or make your own: columns chunk, folder, flights_dir), then
+generate_mosaics("D:/bouamir/2_mosaics/plan.csv")
+```
+
+* **Another chunk size** for dates not processed yet: `plan_mosaics(flights_dir, out_dir, chunk_size = 8,
+  overwrite = TRUE)` plans all the dates again. Do it before the first run; afterwards, edit the rows of the chunks
+  not processed yet instead, so that the plan keeps saying which chunk each mosaic comes from (`align_mosaics()`
+  uses it).
+* **Some chunks only**: `generate_mosaics(plan, chunks = c("chunk_001", "chunk_002"))`.
+* **Two computers**: make the plan once, copy `plan.csv` into the `out_dir` of each computer, and give each its
+  chunks (`chunks = ...`). Then put all the mosaics in one `orthomosaics` folder, next to the same `plan.csv`, for
+  `align_mosaics()`.
+
+### New flights
+
+Run `plan_mosaics()` again with the same `out_dir`: the chunks of the plan are kept as they are, and the new dates
+are planned in **new chunks** (in the
+random order, of even sizes up to `chunk_size`). A new folder of a date already planned (a second part of the
+site, for example) joins the chunk of that date; if the mosaic of that date is already made, it is not made again:
+delete it from `orthomosaics` to have its chunk processed again with the new images.
+
+A single new date makes a chunk of one date: its mosaic is made and aligned like the others, but without the 2 cm
+consistency of Time-SIFT with other dates. For a series that grows by one flight at a time, it is better to wait
+for a few new dates (3 to 5) before planning them.
+
+## 5. Make the mosaics
+
+```{r}
+generate_mosaics(plan)                    # or generate_mosaics(plan, settings = s)
 ```
 
 That is all. With the default settings:
@@ -121,13 +216,11 @@ What it prints:
 
 ```
 ====================================================================================================
-generate_mosaics(): D:/bouamir/1_flights
+generate_mosaics(): 104 dates in 11 chunks (D:/bouamir/1_flights)
   -> D:/bouamir/2_mosaics
 ====================================================================================================
 crs: EPSG:32633 (WGS 84 / UTM zone 33N), from the GPS positions of 312 images (median lat 3.21, lon 13.05)
 engine odm, 0.05 m, EPSG:32633
-104 dates (31950 images) in 11 chunks; plan: D:/bouamir/2_mosaics/plan.csv
-  main drone: 98 dates, 30127 images, 10 chunk(s)
   Matrice4E: 6 dates, 1823 images, 1 chunk(s)
   dates per chunk: 6 to 10
 0/104 mosaics already made; 11 chunk(s) to process
@@ -149,10 +242,11 @@ settings.json   settings of the series (engine, resolution, crs, ...)
 logs/           full output of each chunk
 ```
 
-## 5. Interruptions, errors, new flights: run the same command again
+## 6. Interruptions, errors, new flights: run the same command again
 
 ```{r}
-generate_mosaics(flights_dir, out_dir)
+plan <- plan_mosaics(flights_dir, out_dir)   # the same plan, with the new flights if there are some
+generate_mosaics(plan)
 ```
 
 * **After an interruption** (crash, power cut, Esc, computer needed for something else): the mosaics already made
@@ -164,96 +258,6 @@ generate_mosaics(flights_dir, out_dir)
 
 The settings of the series (resolution, crs, ...) are saved at the first run; a later run with other settings warns
 that the mosaics already made keep the previous ones (`overwrite = TRUE` makes them again).
-
-## 6. Chunks: plan them, check them, change them
-
-### What a chunk changes
-
-All the dates of a chunk are aligned together in one photogrammetric block: their mosaics overlay to about
-**2 cm** (2.1 to 2.4 cm between dates on the test data, whatever the settings). Two chunks are two independent
-blocks, placed by the GPS of the drone: they can be shifted by **decimetres to metres** (1.8 m between two chunks
-of the test data), with a small local deformation. `align_mosaics()` brings all the chunks onto one geometry, to
-about the precision of AROSICS at 0.5 m (5 to 8 cm) (`vignette("Align-orthomosaics")`). So:
-
-* **more dates per chunk**: more dates consistent at 2 cm, fewer chunk boundaries to correct; but more memory and
-  a longer SfM per chunk (the matching grows faster than the number of images), and a failed chunk costs more;
-* **fewer dates per chunk**: lighter chunks, more boundaries left to `align_mosaics()`.
-
-The default, `chunk_size = 10`, suits sites of a few hundred images per date on a computer with 32 GB or more.
-<!-- to complete with the long-series test (30 dates in 2 and 3 chunks): time and memory per chunk, alignment left
-between chunks -->
-
-### Make the plan and look at it
-
-`generate_mosaics()` makes the plan itself the first time, with `plan_mosaics()`. To see it before processing
-anything, run `plan_mosaics()` with the same `out_dir`:
-
-```{r}
-plan <- plan_mosaics(flights_dir, out_dir, chunk_size = 15)
-```
-
-```
-30 dates (9120 images) in 2 chunks; plan: D:/bouamir/2_mosaics/plan.csv
-  main drone: 30 dates, 9120 images, 2 chunk(s)
-  dates per chunk: 15 to 15
-```
-
-```{r}
-# images and period of each chunk
-aggregate(n_images ~ chunk, plan, sum)
-tapply(plan$date, plan$chunk, range)
-# dates per chunk and year
-table(plan$chunk, substr(plan$date, 1, 4))
-```
-
-`plan.csv` has one row per flight folder: `chunk`, `epoch` (name of the mosaic), `date`, `drone`, `folder`,
-`n_images`. `generate_mosaics()` then follows it (its `chunk_size` is only used when there is no plan yet).
-
-How the dates are shared out:
-
-* **Chunks of even sizes**: the number of chunks is `ceiling(dates / chunk_size)`, and the dates are shared evenly
-  between them. 30 dates with `chunk_size = 10` give 3 chunks of 10; with `chunk_size = 12`, also 3 chunks of 10
-  (not 12 + 12 + 6); with `chunk_size = 15`, 2 chunks of 15.
-* **Random order** (default, `order = "random"`, the same plan for the same `seed`): each chunk takes dates from the
-  whole series (all seasons, all years). Every chunk then faces the same variety of conditions (leaves, light,
-  haze), and each season is covered by several chunks, which helps `align_mosaics()`: consecutive dates often
-  belong to different chunks, and every chunk boundary is measured between dates close in time.
-* **Chronological order** (`order = "chronological"`): chunks of consecutive dates (the 10 first, the 10 next...).
-  The mosaics of a period are consistent at 2 cm, but the chunks meet at few dates, and a chunk of the dry season
-  only may match less well.
-* **One drone per chunk** (default): different cameras in one block degrade the colour calibration and the
-  matching. The dates of each drone are planned separately (`split_drones = FALSE`: mixed chunks, with a
-  warning).
-
-### Change the plan
-
-The plan is a CSV file: it can be edited (in R or a spreadsheet) **before the chunks concerned are processed**.
-
-```{r}
-plan <- read.csv(file.path(out_dir, "plan.csv"), colClasses = "character")
-plan$chunk[plan$epoch == "20230105"] <- "chunk_002"          # move a date to another chunk
-write.csv(plan, file.path(out_dir, "plan.csv"), row.names = FALSE)
-```
-
-* **Another chunk size** for dates not processed yet: `plan_mosaics(flights_dir, out_dir, chunk_size = 8,
-  overwrite = TRUE)` plans all the dates again. Do it before the first run; afterwards, edit the rows of the chunks
-  not processed yet instead, so that the plan keeps saying which chunk each mosaic comes from (`align_mosaics()`
-  uses it).
-* **Some chunks only**: `generate_mosaics(flights_dir, out_dir, chunks = c("chunk_001", "chunk_002"))`.
-* **Two computers**: make the plan once, copy `plan.csv` into the `out_dir` of each computer, and give each its
-  chunks (`chunks = ...`). Then put all the mosaics in one `orthomosaics` folder, next to the same `plan.csv`, for
-  `align_mosaics()`.
-
-### New flights
-
-When the plan exists, its chunks are kept as they are, and the new dates are planned in **new chunks** (in the
-random order, of even sizes up to `chunk_size`). A new folder of a date already planned (a second part of the
-site, for example) joins the chunk of that date; if the mosaic of that date is already made, it is not made again:
-delete it from `orthomosaics` to have its chunk processed again with the new images.
-
-A single new date makes a chunk of one date: its mosaic is made and aligned like the others, but without the 2 cm
-consistency of Time-SIFT with other dates. For a series that grows by one flight at a time, it is better to wait
-for a few new dates (3 to 5) before running `generate_mosaics()` again.
 
 ## 7. Large sites on one computer
 
@@ -271,8 +275,9 @@ for a few new dates (3 to 5) before running `generate_mosaics()` again.
   are made. An interrupted chunk keeps them: the images already copied are not copied again.
 
   ```{r}
-  generate_mosaics("X:/drone/Mbalmayo", "E:/Mbalmayo/mosaics", stage_dir = "E:/Mbalmayo/stage",
-                   tmp_dir = "E:/Mbalmayo/stage/tmp", chunks = c("chunk_001", "chunk_002"))
+  plan <- plan_mosaics("X:/drone/Mbalmayo", "E:/Mbalmayo/mosaics")
+  generate_mosaics(plan, stage_dir = "E:/Mbalmayo/stage", tmp_dir = "E:/Mbalmayo/stage/tmp",
+                   chunks = c("chunk_001", "chunk_002"))
   ```
 * **Processors and memory**: with `n_cores = "auto"`, ODM uses the processors minus a few left free for the
   computer, within the memory available (85 % of the RAM free at the start, at most 75 % of the RAM; option
@@ -330,8 +335,8 @@ image, vignetting per camera), same resolution and projection. Their differences
 The other settings are advanced options of `generate_mosaics()`, documented in `?generate_mosaics`, for example:
 
 ```{r}
-generate_mosaics(flights_dir, out_dir, keep_dem = TRUE, tmp_dir = "E:/tmp",
-                 chunk_size = 8, keypoint_limit = 20000, calibrate_col_by = "date")
+generate_mosaics(plan, keep_dem = TRUE, tmp_dir = "E:/tmp", keypoint_limit = 20000,
+                 calibrate_col_by = "date")
 ```
 
 A misspelt option is an error, not silently ignored. All the options and their default values are listed in

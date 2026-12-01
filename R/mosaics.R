@@ -25,8 +25,16 @@
 #' @description
 #' Time-SIFT processes several dates together (one photogrammetric block), which makes their mosaics consistent
 #' with each other; but a block of 100 dates would not fit in memory. The dates of a site are therefore processed by
-#' chunks of `chunk_size` dates. `plan_mosaics()` decides these chunks and writes them in `plan.csv`, in `out_dir`.
-#' [generate_mosaics()] follows this plan (it calls `plan_mosaics()` itself if there is no plan yet).
+#' chunks of `chunk_size` dates. `plan_mosaics()` decides these chunks, writes them in `out_dir/plan.csv` and returns
+#' the plan, which is then given to [generate_mosaics()]:
+#'
+#' ```
+#' plan <- plan_mosaics(flights_dir, out_dir)     # look at it, edit it if needed
+#' generate_mosaics(plan)
+#' ```
+#'
+#' The plan is a table with one row per flight folder; it can be edited (in R, or `plan.csv` in a spreadsheet) or
+#' made by hand, before its chunks are processed: see section Plan made or edited by hand.
 #'
 #' * **Drones**: by default, a chunk only contains flights of the same drone (cameras with different colours and
 #'   geometry in one block degrade the colour calibration and the matching). `split_drones = FALSE` allows mixed
@@ -34,7 +42,7 @@
 #' * **Order**: `"random"` (default) spreads the dates of each chunk over the whole period (seasons, years), so that
 #'   every chunk contains varied conditions; `"chronological"` makes chunks of consecutive dates.
 #' * **New flights**: when the plan already exists, the chunks already planned are kept as they are, and the new
-#'   dates make new chunks. The plan can also be edited by hand (column `chunk`) before running [generate_mosaics()].
+#'   dates make new chunks: run `plan_mosaics()` again, then [generate_mosaics()].
 #'
 #' The flight folders are named `<prefix>_<YYYYMMDD>[_<drone>]`, e.g. `RGB_20250101` (main drone of the site) and
 #' `RGB_20250115_Matrice4E`. A mosaic is made for each epoch: the date, followed by the drone if the folder names
@@ -47,17 +55,41 @@
 #' @param order character. `"random"` or `"chronological"`.
 #' @param seed integer. Seed of the random order (same plan when run again).
 #' @param overwrite logical. Plans again all the dates (the chunks already planned are not kept).
-#' @return Invisibly, the plan: a data.frame with one row per flight folder (`chunk`, `epoch`, `date`, `drone`,
-#'   `folder`, `n_images`).
+#' @param settings the result of [suggest_settings()]: its `chunk_size` is used if `chunk_size` is not given.
+#' @return The plan (class `canobs_plan`, printed as a summary per chunk): a data.frame with one row per flight
+#'   folder: `chunk`, `epoch` (name of the mosaic), `date`, `drone`, `folder`, `n_images`, `flights_dir`. Its folder
+#'   of results is kept (`attr(plan, "out_dir")`).
+#'
+#' @section Plan made or edited by hand:
+#' [generate_mosaics()] takes the plan as an R table or as the path of a CSV file. Only two columns are needed:
+#' `chunk` (any name) and `folder` (flight folder), plus `flights_dir` (folder of the flight folders) as a column or
+#' given to [generate_mosaics()]. The other columns are filled from the folders: `epoch` (name of the mosaic: the
+#' date, and the drone, of the folder name), `date`, `drone`, `n_images`. Several folders of the same epoch (two
+#' flights of the same day) make one mosaic and must be in the same chunk. Edit only the chunks not processed yet:
+#' the chunks already processed keep their mosaics.
+#'
+#' ```
+#' plan <- plan_mosaics(flights_dir, out_dir)
+#' plan$chunk[plan$epoch == "20230105"] <- "chunk_002"      # move a date to another chunk
+#' generate_mosaics(plan)
+#'
+#' generate_mosaics("D:/site/my_plan.csv", out_dir)         # a plan made in a spreadsheet
+#' ```
 #' @export
 #' @examples
 #' \dontrun{
 #' plan <- plan_mosaics("D:/bouamir/1_flights", "D:/bouamir/2_mosaics", chunk_size = 8)
-#' table(plan$chunk)
+#' plan                       # chunks, dates, images, period
+#' generate_mosaics(plan)
 #' }
 plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = TRUE,
-                         order = c("random", "chronological"), seed = 1L, overwrite = FALSE) {
+                         order = c("random", "chronological"), seed = 1L, overwrite = FALSE, settings = NULL) {
    order <- match.arg(order)
+   if (missing(chunk_size) && !is.null(settings)) {
+      cs <- if (inherits(settings, "canobs_settings")) settings$settings$chunk_size else settings$chunk_size
+      if (!is.null(cs)) chunk_size <- cs
+   }
+   flights_dir <- normalizePath(flights_dir, winslash = "/", mustWork = TRUE)
    dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
    f_plan <- file.path(out_dir, "plan.csv")
    fl <- .flights_table(flights_dir)
@@ -104,7 +136,9 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
          }
       }
    }
-   plan <- fl[base::order(fl$chunk, fl$date, fl$epoch), c("chunk", "epoch", "date", "drone", "folder", "n_images")]
+   fl$flights_dir <- flights_dir
+   plan <- fl[base::order(fl$chunk, fl$date, fl$epoch), c("chunk", "epoch", "date", "drone", "folder", "n_images",
+                                                          "flights_dir")]
    rownames(plan) <- NULL
    utils::write.csv(plan, f_plan, row.names = FALSE)
 
@@ -118,7 +152,92 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
    }
    sizes <- vapply(ch, function(x) length(unique(x$epoch)), 0L)
    message("  dates per chunk: ", paste(range(sizes), collapse = " to "))
-   invisible(plan)
+   .new_plan(plan, normalizePath(out_dir, winslash = "/"))
+}
+
+.new_plan <- function(plan, out_dir) {
+   rownames(plan) <- NULL
+   structure(plan, class = c("canobs_plan", "data.frame"), out_dir = out_dir)
+}
+
+#' @export
+print.canobs_plan <- function(x, ...) {
+   p <- as.data.frame(x)
+   s <- do.call(rbind, lapply(split(p, factor(p$chunk, unique(p$chunk))), function(g) data.frame(
+      chunk = g$chunk[1], drone = paste(unique(.drone_label(g$drone)), collapse = "+"), dates = length(unique(g$epoch)),
+      images = sum(as.numeric(g$n_images)), first = min(g$date), last = max(g$date), stringsAsFactors = FALSE)))
+   cat("Plan of ", length(unique(p$epoch)), " dates (", sum(as.numeric(p$n_images)), " images) in ", nrow(s),
+       " chunks", if (!is.null(attr(x, "out_dir"))) paste0(" -> ", attr(x, "out_dir")), "\n", sep = "")
+   print(s, row.names = FALSE)
+   cat("(one row per flight folder: as.data.frame(plan); file: plan.csv)\n")
+   invisible(x)
+}
+
+# A plan given to generate_mosaics(): the result of plan_mosaics(), a data.frame, the path of a CSV file, or (as in
+# the versions before 1.0) a folder of flights, planned with plan_mosaics(). Checked and completed; out_dir found.
+.as_plan <- function(plan, out_dir, flights_dir, opt) {
+   if (is.character(plan) && length(plan) == 1 && dir.exists(plan)) {
+      if (is.null(out_dir)) stop("out_dir is needed with a folder of flights.", call. = FALSE)
+      message("plan: plan_mosaics() on ", plan)
+      return(plan_mosaics(plan, out_dir, chunk_size = opt$chunk_size, split_drones = opt$split_drones,
+                          order = opt$order, seed = opt$seed))
+   }
+   if (is.character(plan) && length(plan) == 1) {
+      if (!file.exists(plan)) stop("Plan not found: ", plan, call. = FALSE)
+      if (is.null(out_dir)) out_dir <- dirname(normalizePath(plan, winslash = "/"))
+      plan <- utils::read.csv(plan, colClasses = "character", check.names = FALSE)
+   }
+   if (!is.data.frame(plan)) stop("plan: the result of plan_mosaics(), a data.frame or a CSV file.", call. = FALSE)
+   if (is.null(out_dir)) out_dir <- attr(plan, "out_dir")
+   if (is.null(out_dir)) stop("out_dir is needed (folder of the results).", call. = FALSE)
+   p <- as.data.frame(plan, stringsAsFactors = FALSE)
+   miss <- setdiff(c("chunk", "folder"), names(p))
+   if (length(miss)) stop("The plan needs the columns chunk and folder (missing: ", paste(miss, collapse = ", "),
+                          ").", call. = FALSE)
+   if (!"epoch" %in% names(p)) p$epoch <- NA_character_
+   for (v in c("chunk", "epoch", "folder")) p[[v]] <- trimws(as.character(p[[v]]))
+   p <- p[nzchar(p$chunk) & !is.na(p$chunk), , drop = FALSE]
+   if (!nrow(p)) stop("The plan has no row with a chunk.", call. = FALSE)
+   if (!"flights_dir" %in% names(p) || all(is.na(p$flights_dir) | !nzchar(p$flights_dir))) {
+      if (is.null(flights_dir)) stop("The plan has no column flights_dir: give flights_dir = (folder of the flight ",
+                                     "folders).", call. = FALSE)
+      p$flights_dir <- flights_dir
+   }
+   p$flights_dir <- normalizePath(p$flights_dir, winslash = "/", mustWork = FALSE)
+   gone <- !dir.exists(file.path(p$flights_dir, p$folder))
+   if (any(gone)) stop("Flight folder(s) of the plan not found: ", paste(utils::head(file.path(p$flights_dir, p$folder)[gone], 5),
+                                                                       collapse = ", "), call. = FALSE)
+   # epoch = date (and drone) of the folder name: the name of its mosaic
+   info <- do.call(rbind, lapply(unique(p$flights_dir), function(d) cbind(.flights_table(d), flights_dir = d)))
+   i <- match(paste(p$flights_dir, p$folder), paste(info$flights_dir, info$folder))
+   bad <- is.na(info$epoch[i])
+   if (any(bad)) stop("No date (YYYYMMDD) in the name of the flight folder(s): ", paste(p$folder[bad], collapse = ", "),
+                      call. = FALSE)
+   diff <- !is.na(p$epoch) & nzchar(p$epoch) & p$epoch != info$epoch[i]
+   if (any(diff)) stop("The epoch of a folder is the date (and drone) of its name: ",
+                       paste0(p$folder[diff], " -> ", info$epoch[i][diff], collapse = ", "), call. = FALSE)
+   p$epoch <- info$epoch[i]
+   two <- tapply(p$chunk, p$epoch, function(x) length(unique(x)))
+   if (any(two > 1)) stop("An epoch must belong to one chunk: ", paste(names(two)[two > 1], collapse = ", "), call. = FALSE)
+   mixed <- tapply(p$flights_dir, p$chunk, function(x) length(unique(x)))
+   if (any(mixed > 1)) stop("The flight folders of a chunk must be in the same flights_dir: ",
+                            paste(names(mixed)[mixed > 1], collapse = ", "), call. = FALSE)
+   p$date <- info$date[i]; p$drone <- info$drone[i]; p$n_images <- as.integer(info$n_images[i])
+   if (any(p$n_images == 0)) stop("Flight folder(s) without images: ", paste(p$folder[p$n_images == 0], collapse = ", "),
+                                  call. = FALSE)
+   drones <- tapply(p$drone, p$chunk, function(x) length(unique(x)))
+   if (any(drones > 1)) warning("Chunk(s) with several drones: ", paste(names(drones)[drones > 1], collapse = ", "),
+                                call. = FALSE, immediate. = TRUE)
+   p <- p[, unique(c("chunk", "epoch", "date", "drone", "folder", "n_images", "flights_dir", names(p)))]
+   out_dir <- normalizePath(out_dir, winslash = "/", mustWork = FALSE)
+   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+   f_plan <- file.path(out_dir, "plan.csv")
+   old <- if (file.exists(f_plan)) utils::read.csv(f_plan, colClasses = "character") else NULL
+   if (is.null(old) || !identical(paste(old$chunk, old$epoch, old$folder), paste(p$chunk, p$epoch, p$folder))) {
+      utils::write.csv(p, f_plan, row.names = FALSE)
+      if (!is.null(old)) message("plan.csv updated with the plan given")
+   }
+   .new_plan(p, out_dir)
 }
 
 # ---- generate_mosaics -----------------------------------------------------------------------------------
@@ -133,7 +252,7 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
    keypoint_limit = NULL, tiepoint_limit = 10000L, calibrate_col = TRUE, calibrate_col_by = "chunk",
    calibrate_vignetting = TRUE, from_mesh = FALSE, downscale_factor_alignement = 1L, downscale_factor_depth_map = 2L,
    data_type = "RGB", sun_sensor = FALSE, check_dates = TRUE,
-   odm_path = NULL, odm_runner = "native", odm_args = NULL, odm_gpu_fix = TRUE,
+   odm_path = NULL, odm_runner = "auto", odm_args = NULL, odm_gpu_fix = TRUE,
    # resources
    max_memory_gb = "auto", monitor = FALSE, parallel_epochs = "auto", sfm_cores = "auto")
 
@@ -162,8 +281,14 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
 #' Orthomosaics of a long series of drone flights
 #'
 #' @description
-#' Makes one orthomosaic per date (and drone) for all the flights of a site, with the Time-SIFT method, chunk of
-#' dates by chunk of dates (see [plan_mosaics()]), with OpenDroneMap (default) or Agisoft Metashape.
+#' Makes one orthomosaic per date (and drone) for all the flights of a plan, with the Time-SIFT method, chunk of
+#' dates by chunk of dates, with OpenDroneMap (default) or Agisoft Metashape. The plan (the chunks of dates) is made
+#' first by [plan_mosaics()], and can be looked at and edited before:
+#'
+#' ```
+#' plan <- plan_mosaics(flights_dir, out_dir)
+#' generate_mosaics(plan)
+#' ```
 #'
 #' Designed for long series (100 dates and more, hundreds of hectares at 5 cm) on a single computer:
 #' * **resume**: each mosaic is recorded in `out_dir/journal.csv` as soon as it is made. Run the same command again
@@ -171,7 +296,8 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
 #'   restarts from its last finished step;
 #' * **errors**: by default, a chunk that fails is recorded with its error and the next chunk starts
 #'   (`on_error = "stop"` stops). Run the command again to retry the failed chunks only;
-#' * **new flights**: add the new flight folders and run the command again: they are planned in new chunks;
+#' * **new flights**: add the new flight folders, run [plan_mosaics()] again (the chunks already planned are kept,
+#'   the new dates make new chunks), then `generate_mosaics()`;
 #' * **progress and report**: progress of the chunks with an estimated remaining time; a report at the end; the full
 #'   output of each chunk in `out_dir/logs/`;
 #' * **disk space**: the images are not copied. ODM needs them in its project folder: they are hard-linked there
@@ -181,9 +307,12 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
 #' Output folder: `orthomosaics/` (one GeoTIFF per epoch, e.g. `20250101.tif`, `20250115_Matrice4E.tif`),
 #' `dem/` (if `keep_dem`), `plan.csv`, `journal.csv`, `settings.json`, `logs/`, `projects/` (during processing).
 #'
-#' @param flights_dir character. Folder with one subfolder per flight, named `<prefix>_<YYYYMMDD>[_<drone>]` (see
-#'   [check_flights()] and [plan_mosaics()]).
-#' @param out_dir character. Output folder of the series.
+#' @param plan the plan of the chunks: the result of [plan_mosaics()] (or a data.frame edited from it), or the path
+#'   of a plan in CSV (see the section Plan made or edited by hand of [plan_mosaics()]). A folder of flights is
+#'   also accepted: it is then planned by [plan_mosaics()] with the options of the plan below.
+#' @param out_dir character. Output folder of the series. Default: the one of the plan (`plan_mosaics()`), or the
+#'   folder of the CSV file.
+#' @param flights_dir character. Folder of the flight folders, for a plan without the column `flights_dir`.
 #' @param engine character. `"odm"` (OpenDroneMap, default) or `"metashape"` (licence needed).
 #' @param resolution numeric. Pixel size of the mosaics, in metres.
 #' @param crs character. Coordinate reference system of the mosaics, e.g. `"EPSG:32633"`. `"auto"` (default): the
@@ -202,7 +331,7 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
 #'   sections below: plan of the chunks, run, photogrammetry, resources.
 #'
 #' @section Options of the plan:
-#' Used when the plan is made (first run, see [plan_mosaics()]):
+#' Only used when `plan` is a folder of flights (see [plan_mosaics()]):
 #' * `chunk_size` (10): largest number of dates per chunk; the chunks of a drone have even sizes;
 #' * `split_drones` (TRUE): one drone per chunk (drone = end of the folder name);
 #' * `order` ("random"): `"random"` spreads the dates of each chunk over the whole series, `"chronological"` makes
@@ -246,7 +375,9 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
 #'   (information only);
 #' * `odm_path` (NULL): ODM launcher (`run.bat` on Windows, `run.sh` on Linux), image name with docker, image file
 #'   with apptainer. Default: found by [canobs_setup()];
-#' * `odm_runner` ("native"): `"native"`, `"docker"` or `"apptainer"` (clusters);
+#' * `odm_runner` ("auto": the ODM installed, else docker, else apptainer): `"native"`, `"docker"` (image
+#'   `opendronemap/odm`, or `opendronemap/odm:gpu` with an NVIDIA GPU) or `"apptainer"` (clusters: `odm_path` = the
+#'   `.sif` image);
 #' * `odm_args` (NULL): other options passed to ODM, e.g. `c("--matcher-neighbors", "16")`;
 #' * `odm_gpu_fix` (TRUE): Windows, renames the dummy `nvcuda.dll` of the ODM installer that hides the NVIDIA GPU.
 #'
@@ -280,17 +411,21 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
 #' @export
 #' @examples
 #' \dontrun{
-#' generate_mosaics("D:/bouamir/1_flights", "D:/bouamir/2_mosaics")
-#' # later, after new flights, or after an interruption: the same command
-#' generate_mosaics("D:/bouamir/1_flights", "D:/bouamir/2_mosaics")
+#' plan <- plan_mosaics("D:/bouamir/1_flights", "D:/bouamir/2_mosaics")
+#' plan                                   # look at the chunks (edit them if needed)
+#' generate_mosaics(plan)
+#' # after an interruption: the same command; after new flights: plan_mosaics() again, then generate_mosaics()
+#' # a plan edited in a spreadsheet
+#' generate_mosaics("D:/bouamir/2_mosaics/plan.csv")
 #' # advanced options
-#' generate_mosaics("D:/bouamir/1_flights", "D:/bouamir/2_mosaics", keep_dem = TRUE,
-#'                  tmp_dir = "E:/tmp", chunk_size = 6, keypoint_limit = 20000)
+#' generate_mosaics(plan, keep_dem = TRUE, tmp_dir = "E:/tmp", keypoint_limit = 20000)
 #' }
-generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"), resolution = 0.05,
-                             crs = "auto", keep_dem = FALSE, tmp_dir = NULL, n_cores = "auto", settings = NULL, ...) {
+generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"), resolution = 0.05,
+                             crs = "auto", keep_dem = FALSE, tmp_dir = NULL, n_cores = "auto", settings = NULL,
+                             flights_dir = NULL, ...) {
    engine <- match.arg(engine)
    dots <- list(...)
+   if (missing(plan) && !is.null(flights_dir)) plan <- flights_dir      # generate_mosaics(flights_dir = ) of 0.9
    if (!is.null(settings)) {                         # suggest_settings(): used for what is not given here
       if (!inherits(settings, "canobs_settings") && !is.list(settings))
          stop("settings: the result of suggest_settings() (or a list of options).", call. = FALSE)
@@ -303,11 +438,11 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
    }
    opt <- .check_options(dots)
    opt$on_error <- match.arg(opt$on_error, c("continue", "stop"))
-   if (!dir.exists(flights_dir)) stop("Folder not found: ", flights_dir, call. = FALSE)
    if (is.null(canobs_config())) stop("Run canobsR::canobs_setup() first.", call. = FALSE)
-   flights_dir <- normalizePath(flights_dir, winslash = "/")
-   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
-   out_dir <- normalizePath(out_dir, winslash = "/")
+   plan <- .as_plan(plan, out_dir, flights_dir, opt)
+   out_dir <- attr(plan, "out_dir")
+   plan <- as.data.frame(plan)
+   flights_dir <- unique(plan$flights_dir)
    d_ortho <- file.path(out_dir, "orthomosaics"); d_dem <- file.path(out_dir, "dem"); d_log <- file.path(out_dir, "logs")
    d_proj <- if (is.null(opt$project_dir)) file.path(out_dir, "projects") else opt$project_dir
    if (is.null(tmp_dir)) tmp_dir <- file.path(out_dir, "_tmp")
@@ -315,12 +450,13 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
    f_journal <- file.path(out_dir, "journal.csv"); f_set <- file.path(out_dir, "settings.json")
    t_start <- Sys.time()
    rule <- strrep("=", 100)
-   message(rule, "\ngenerate_mosaics(): ", flights_dir, "\n  -> ", out_dir, "\n", rule)
+   message(rule, "\ngenerate_mosaics(): ", length(unique(plan$epoch)), " dates in ", length(unique(plan$chunk)),
+           " chunks (", paste(flights_dir, collapse = ", "), ")\n  -> ", out_dir, "\n", rule)
    .check_free_space(c(out_dir = out_dir, tmp_dir = tmp_dir, projects = d_proj))
 
    # settings: the crs is decided once for the whole series; a change of settings is reported
    set <- if (file.exists(f_set)) jsonlite::read_json(f_set, simplifyVector = TRUE) else NULL
-   if (identical(crs, "auto")) crs <- if (!is.null(set$crs)) set$crs else sub("::", ":", .auto_crs(flights_dir), fixed = TRUE)
+   if (identical(crs, "auto")) crs <- if (!is.null(set$crs)) set$crs else sub("::", ":", .auto_crs(flights_dir[1]), fixed = TRUE)
    new_set <- list(engine = engine, resolution = resolution, crs = sub("::", ":", crs, fixed = TRUE), keep_dem = keep_dem,
                    keypoint_limit = opt$keypoint_limit, calibrate_col = opt$calibrate_col,
                    calibrate_col_by = opt$calibrate_col_by, calibrate_vignetting = opt$calibrate_vignetting,
@@ -335,9 +471,7 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
    jsonlite::write_json(new_set, f_set, auto_unbox = TRUE, pretty = TRUE, null = "null")
    message("engine ", engine, ", ", resolution, " m, ", new_set$crs, if (keep_dem) ", with DSM")
 
-   # plan (updated with the new flights) and journal
-   plan <- plan_mosaics(flights_dir, out_dir, chunk_size = opt$chunk_size, split_drones = opt$split_drones,
-                        order = opt$order, seed = opt$seed)
+   # journal
    jr <- .read_journal(f_journal)
    ep <- unique(plan[, c("chunk", "epoch")])
    ep$file <- file.path(d_ortho, paste0(if (nzchar(opt$site_name)) paste0(opt$site_name, "_"), ep$epoch, ".tif"))
@@ -364,7 +498,8 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
       cat(format(Sys.time()), k, "\n", file = log, append = TRUE)
       old <- options(canobsR.call_log = log)
       t0 <- Sys.time()
-      src <- flights_dir; proj <- file.path(d_proj, k)
+      fd <- rows$flights_dir[1]
+      src <- fd; proj <- file.path(d_proj, k)
       if (!is.null(opt$stage_dir)) { src <- file.path(opt$stage_dir, "flights"); proj <- file.path(opt$stage_dir, "projects", k) }
       # disk: the chunk must fit (images copied, SfM block, dates processed at the same time)
       need <- .chunk_disk_gb(rows, staged = !is.null(opt$stage_dir), depth = opt$downscale_factor_depth_map)
@@ -375,7 +510,7 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
               "on another disk, a smaller chunk_size), then run the same command again.", call. = FALSE)
       message("disk: about ", round(need), " GB needed for ", k, " at most, ", round(free), " GB free (", dirname(proj), ")")
       err <- tryCatch({
-         if (!is.null(opt$stage_dir)) .stage_images(flights_dir, unique(rows$folder), src)
+         if (!is.null(opt$stage_dir)) .stage_images(fd, unique(rows$folder), src)
          .timesift_chunk(path_in = src, out_dir_ortho = d_ortho, out_dir_DEM = if (keep_dem) d_dem else NULL,
                        out_dir_project = proj, data_type = opt$data_type, resol_ref = resolution, crs = crs,
                        site_name = opt$site_name, calibrate_col = opt$calibrate_col, sun_sensor = opt$sun_sensor,
@@ -546,4 +681,11 @@ generate_mosaics <- function(flights_dir, out_dir, engine = c("odm", "metashape"
       say("tiled = TRUE: the memory was not enough to fuse the depth maps of the date at once; ODM fused them by ",
           "parts (same depth maps, slower). More virtual memory (Windows page file) or RAM avoids it.")
    invisible(r)
+}
+
+#' @export
+`[.canobs_plan` <- function(x, ...) {
+   r <- NextMethod()
+   if (is.data.frame(r)) { attr(r, "out_dir") <- attr(x, "out_dir"); class(r) <- class(x) }
+   r
 }
