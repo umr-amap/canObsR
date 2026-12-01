@@ -741,21 +741,79 @@ def _show(line, shown):
     return True
 
 
+WINDOWS_EXIT = {0xC0000005: 'access violation', 0xC0000135: 'a DLL was not found',
+                0xC0000409: 'stack buffer overrun, often out of memory', 0xC000001D: 'illegal instruction',
+                0xC0000142: 'a DLL failed to initialise'}
+
+
+def _exit_meaning(code):
+    """' = 0xC0000005, access violation...' for the Windows codes of a crash, with a hint when ODM cannot start."""
+    try:
+        c = int(code) & 0xFFFFFFFF
+    except (TypeError, ValueError):
+        return ''
+    if c not in WINDOWS_EXIT:
+        return ''
+    hint = ''
+    if c in (0xC0000005, 0xC0000135, 0xC0000142):
+        hint = ('; if ODM stopped at once (empty log), ODM itself does not start on this computer: '
+                'canobsR::canobs_sitrep() tests it')
+    return f' = 0x{c:08X}, {WINDOWS_EXIT[c]}{hint}'
+
+
+def _odm_env(tmp_dir=None):
+    """Environment for ODM: without the Python, GDAL and PROJ of canobspy's own environment (ODM has its own)."""
+    env = dict(os.environ, ODM_NONINTERACTIVE='1')
+    for var in ('PYTHONPATH', 'PYTHONHOME', 'GDAL_DATA', 'GDAL_DRIVER_PATH', 'PROJ_LIB', 'PROJ_DATA', 'CONDA_PREFIX',
+                'CONDA_DEFAULT_ENV', 'CONDA_SHLVL'):
+        env.pop(var, None)
+    own = os.path.normcase(os.path.abspath(sys.prefix))
+    env['PATH'] = os.pathsep.join(p for p in env.get('PATH', '').split(os.pathsep)
+                                  if p and not os.path.normcase(os.path.abspath(p)).startswith(own))
+    if tmp_dir:                                # temporary files of ODM and of the tools it runs (GDAL, PDAL...)
+        os.makedirs(tmp_dir, exist_ok=True)
+        env.update(TMP=tmp_dir, TEMP=tmp_dir, TMPDIR=tmp_dir, CPL_TMPDIR=tmp_dir)
+    return env
+
+
 RUN_STATE = {}       # per ODM project, set by run_odm(): {'densify_failed': the dense matching failed, 'gpu_idle': ...}
 PARALLEL_EPOCHS = 1  # epochs processed at the same time (their lines are prefixed with the epoch)
+
+
+def odm_selftest(odm_path, timeout=180):
+    """
+    Checks that the ODM installed on Windows starts: its own Python (environment set by win32env.bat) imports numpy,
+    OpenCV and GDAL. Returns {'ok', 'code', 'meaning', 'output', 'versions'}. Elsewhere: {'ok': None}.
+    """
+    if sys.platform != 'win32' or not odm_path or not odm_path.lower().endswith('.bat'):
+        return {'ok': None}
+    base = os.path.dirname(os.path.abspath(odm_path))
+    env_bat = os.path.join(base, 'win32env.bat')
+    if not os.path.isfile(env_bat):
+        return {'ok': False, 'code': None, 'meaning': f'win32env.bat not found in {base}: ODM incomplete', 'output': ''}
+    code = ('import sys, numpy, cv2; from osgeo import gdal; '
+            'print(sys.version.split()[0], numpy.__version__, cv2.__version__, gdal.__version__)')
+    cmd = f'call "{env_bat}" >nul && python -X utf8 -c "{code}"'
+    try:
+        r = subprocess.run(['cmd.exe', '/d', '/c', cmd], capture_output=True, text=True, encoding='utf-8',
+                           errors='replace', timeout=timeout, env=_odm_env(), cwd=base)
+    except subprocess.TimeoutExpired:
+        return {'ok': False, 'code': None, 'meaning': f'no answer after {timeout} s', 'output': ''}
+    out = (r.stdout + r.stderr).strip()
+    if r.returncode == 0:
+        v = out.splitlines()[-1].split() if out else []
+        return {'ok': True, 'code': 0, 'meaning': '', 'output': out,
+                'versions': dict(zip(['python', 'numpy', 'opencv', 'gdal'], v))}
+    return {'ok': False, 'code': r.returncode, 'meaning': _exit_meaning(r.returncode).lstrip(' =').split(';')[0],
+            'output': out[-2000:]}
 
 
 def run_odm(runner, odm_path, datasets_dir, project, options, tmp_dir=None):
     """Runs ODM, writes its log in datasets_dir/odm_<project>.log and the time spent in each stage in timings.csv."""
     cmd = odm_command(runner, odm_path, datasets_dir, project, options)
     log('Running: ' + ' '.join(cmd))
-    env = dict(os.environ, ODM_NONINTERACTIVE='1')
     # ODM is run with its own python: it must not inherit the python environment of the caller (conda, reticulate)
-    for var in ('PYTHONPATH', 'PYTHONHOME'):
-        env.pop(var, None)
-    if tmp_dir:                                # temporary files of ODM and of the tools it runs (GDAL, PDAL...)
-        os.makedirs(tmp_dir, exist_ok=True)
-        env.update(TMP=tmp_dir, TEMP=tmp_dir, TMPDIR=tmp_dir, CPL_TMPDIR=tmp_dir)
+    env = _odm_env(tmp_dir)
     started, gpu_lines, shown = {}, [], {}
     st = RUN_STATE[project] = {'densify_failed': False, 'gpu_idle': None}
     pre = f'[{project}] ' if PARALLEL_EPOCHS > 1 else ''
@@ -1899,7 +1957,7 @@ def _timesift_odm_process(pathDIR,
         code = run_odm(odm_runner, odm_path, workdir, BLOCK_NAME,
                        _with_threads(options, block_threads) + ['--end-with', 'opensfm'], tmp_dir)
         if not os.path.isfile(sfm_done):
-            raise TimeSiftError(f'ODM failed during the SfM of the multi-temporal block (exit code {code}). '
+            raise TimeSiftError(f'ODM failed during the SfM of the multi-temporal block (exit code {code}{_exit_meaning(code)}). '
                                 f'See {os.path.join(workdir, "odm_" + BLOCK_NAME + ".log")}')
     t1 = time.time()
     log(f'SfM on the multi-temporal block done ({t1 - t0:.0f} s)')
@@ -2037,7 +2095,7 @@ def _timesift_odm_process(pathDIR,
                             'downscale_factor_depth_map = 4 (depth maps at 1/4 of the image size instead of 1/2: less '
                             'memory, less detailed surface), or a computer with more memory. '
                             'The SfM is kept: running again resumes from the dense matching.')
-                raise TimeSiftError(f'ODM failed for epoch {epoch} (exit code {code}). '
+                raise TimeSiftError(f'ODM failed for epoch {epoch} (exit code {code}{_exit_meaning(code)}). '
                                     f'See {os.path.join(workdir, "odm_" + epoch + ".log")}{hint}')
             with open(ep_file, 'w', encoding='utf-8') as f:
                 json.dump(epoch_params, f, indent=1)

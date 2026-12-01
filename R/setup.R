@@ -624,6 +624,32 @@ canobs_activate_metashape <- function(key = NULL, server = NULL) {
 .odm_report <- function(odm, py, envdir) {
    .say("ok", "ODM ", .odm_version(odm), ": ", odm)
    if (!.is_windows()) return(invisible(NULL))
+   # does ODM start? (its own Python imports numpy, OpenCV and GDAL; a few seconds)
+   t <- tryCatch(.canobs_python(c("-c", sprintf(paste0(
+           "import json; from canobspy.timesift_odm import odm_selftest; print(json.dumps(odm_selftest(r'%s')))"), odm)),
+           python = py, envdir = envdir, echo = FALSE), error = function(e) NULL)
+   t <- tryCatch(jsonlite::fromJSON(utils::tail(strsplit(t$stdout, "\n")[[1]], 1)), error = function(e) NULL)
+   vc <- .vc_runtime_version()
+   if (isTRUE(t$ok)) {
+      .say("ok", "ODM starts (its Python ", t$versions$python, ", numpy ", t$versions$numpy, ", OpenCV ",
+           t$versions$opencv, ", GDAL ", t$versions$gdal, ")")
+   } else if (isFALSE(t$ok)) {
+      .say("ko", "ODM DOES NOT START on this computer",
+           if (!is.null(t$code)) paste0(" (exit code ", t$code, if (nzchar(.nz(t$meaning, ""))) paste0(": ", t$meaning), ")")
+           else paste0(" (", t$meaning, ")"), ": generate_mosaics(engine = \"odm\") will fail.")
+      if (nzchar(.nz(t$output, ""))) message("     ", paste(utils::tail(strsplit(t$output, "\n")[[1]], 3), collapse = "\n     "))
+      message("     What to try, in this order:\n",
+              "     1. install the latest Microsoft Visual C++ Redistributable x64 (administrator rights): ",
+              "https://aka.ms/vs/17/release/vc_redist.x64.exe", if (!is.na(vc)) paste0(" (installed: ", vc, ")"), ";\n",
+              "     2. remove the variables PYTHONHOME / PYTHONPATH of Windows if they are set (Windows settings > ",
+              "Environment variables);\n",
+              "     3. install ODM again (canobsR::canobs_install_odm()), check that the antivirus did not quarantine ",
+              "files of C:/ODM;\n",
+              "     then canobsR::canobs_sitrep() again.")
+   }
+   if (!isFALSE(t$ok) && !is.na(vc) && utils::compareVersion(sub("^v", "", vc), "14.40") < 0)
+      .say("ko", "Microsoft Visual C++ runtime ", vc, " is old: if ODM crashes (access violation), install the latest ",
+           "(https://aka.ms/vs/17/release/vc_redist.x64.exe, administrator rights)")
    g <- tryCatch(.canobs_python(c("-c", sprintf(paste0(
            "import json; from canobspy.timesift_odm import check_odm_gpu; ",
            "print(json.dumps(check_odm_gpu(r'%s', fix=True)))"), odm)), python = py, envdir = envdir, echo = FALSE),
@@ -638,6 +664,17 @@ canobs_activate_metashape <- function(key = NULL, server = NULL) {
       c("ko", "GPU check of ODM failed (see the log)"))
    .say(msg[1], msg[2])
    invisible(g)
+}
+
+# Windows: version of the Microsoft Visual C++ 2015-2022 runtime x64 ("v14.44.35211.00"), NA if not found
+.vc_runtime_version <- function() {
+   if (!.is_windows()) return(NA_character_)
+   for (h in c("HLM")) {
+      v <- tryCatch(utils::readRegistry("SOFTWARE\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\x64", h, view = "64-bit")$Version,
+                    error = function(e) NULL)
+      if (!is.null(v)) return(v)
+   }
+   NA_character_
 }
 
 .install_odm <- function(dir, version) {
