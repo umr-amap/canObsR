@@ -21,7 +21,7 @@ test_that("canobspy round trip (only where canobs_setup() was run)", {
    skip_if(is.null(canobsR::canobs_config()), "canobs_setup() not run")
    d <- file.path(tempdir(), "flights2"); dir.create(file.path(d, "RGB_20250101"), recursive = TRUE, showWarnings = FALSE)
    res <- canobsR::check_flights(d, verbose = FALSE)
-   expect_named(res, c("folders", "images"))
+   expect_named(res, c("folders", "images", "cameras"))
 })
 
 test_that("dates are split into chunks of nearly equal sizes", {

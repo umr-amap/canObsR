@@ -763,7 +763,9 @@ def _exit_meaning(code):
 
 def _odm_env(tmp_dir=None):
     """Environment for ODM: without the Python, GDAL and PROJ of canobspy's own environment (ODM has its own)."""
-    env = dict(os.environ, ODM_NONINTERACTIVE='1')
+    # PYTHONNOUSERSITE: packages installed with 'pip install --user' for another Python of the same version must not
+    # mix with ODM's own
+    env = dict(os.environ, ODM_NONINTERACTIVE='1', PYTHONNOUSERSITE='1')
     for var in ('PYTHONPATH', 'PYTHONHOME', 'GDAL_DATA', 'GDAL_DRIVER_PATH', 'PROJ_LIB', 'PROJ_DATA', 'CONDA_PREFIX',
                 'CONDA_DEFAULT_ENV', 'CONDA_SHLVL'):
         env.pop(var, None)
@@ -776,14 +778,69 @@ def _odm_env(tmp_dir=None):
     return env
 
 
+def _start_diagnosis(odm_path, code):
+    """After a crash of ODM on Windows: names the other Python whose files ODM's Python uses, if any (usual cause)."""
+    try:
+        if int(code) & 0xFFFFFFFF not in (0xC0000005, 0xC0000135, 0xC0000142):
+            return ''
+        t = odm_selftest(odm_path)
+    except Exception:
+        return ''
+    fp = t.get('foreign_paths') or []
+    if not fp:
+        return ''
+    keys = [r['key'] for r in t.get('registry') or []
+            if {os.path.normcase(p.rstrip('\\/')) for p in r['paths']} & {os.path.normcase(p.rstrip('\\/')) for p in fp}]
+    return ('\nCause: ODM\'s Python uses folders of ANOTHER Python installed on this computer (' + ', '.join(fp) + ')'
+            + (', added by the registry key ' + ', '.join(keys) if keys else '')
+            + '. canobsR::canobs_sitrep() gives the fix.')
+
+
 RUN_STATE = {}       # per ODM project, set by run_odm(): {'densify_failed': the dense matching failed, 'gpu_idle': ...}
 PARALLEL_EPOCHS = 1  # epochs processed at the same time (their lines are prefixed with the epoch)
+
+
+def _python_registry(winver):
+    """
+    Windows registry keys that add folders to the search path of EVERY Python of version winver ('3.12'), ODM's
+    included: {HKCU,HKLM}\\Software\\Python\\PythonCore\\<winver>\\PythonPath (written by the installer of python.org).
+    Returns [{'key', 'paths'}].
+    """
+    try:
+        import winreg
+    except ImportError:
+        return []
+    found = []
+    for hk, name in ((winreg.HKEY_CURRENT_USER, 'HKCU'), (winreg.HKEY_LOCAL_MACHINE, 'HKLM')):
+        sub = f'SOFTWARE\\Python\\PythonCore\\{winver}\\PythonPath'
+        try:
+            key = winreg.OpenKeyEx(hk, sub)
+        except OSError:
+            continue
+        with key:
+            values = []
+            try:
+                values.append(winreg.QueryValue(key, None))
+            except OSError:
+                pass
+            i = 0
+            while True:
+                try:
+                    values.append(winreg.QueryValue(key, winreg.EnumKey(key, i)))
+                except OSError:
+                    break
+                i += 1
+            paths = [x for v in values if isinstance(v, str) for x in v.split(';') if x]
+            found.append({'key': f'{name}\\{sub}', 'paths': paths})
+    return found
 
 
 def odm_selftest(odm_path, timeout=180):
     """
     Checks that the ODM installed on Windows starts: its own Python (environment set by win32env.bat) imports numpy,
-    OpenCV and GDAL. Returns {'ok', 'code', 'meaning', 'output', 'versions'}. Elsewhere: {'ok': None}.
+    OpenCV and GDAL. Also lists the folders of ANOTHER Python found in the search path of ODM's Python (they make it
+    crash: e.g. _ctypes.pyd of a Python 3.12 installed from python.org, added through the Windows registry).
+    Returns {'ok', 'code', 'meaning', 'output', 'versions', 'foreign_paths', 'registry'}. Elsewhere: {'ok': None}.
     """
     if sys.platform != 'win32' or not odm_path or not odm_path.lower().endswith('.bat'):
         return {'ok': None}
@@ -791,21 +848,41 @@ def odm_selftest(odm_path, timeout=180):
     env_bat = os.path.join(base, 'win32env.bat')
     if not os.path.isfile(env_bat):
         return {'ok': False, 'code': None, 'meaning': f'win32env.bat not found in {base}: ODM incomplete', 'output': ''}
+
+    def run(code):
+        cmd = f'call "{env_bat}" >nul && python -X utf8 -c "{code}"'
+        return subprocess.run(['cmd.exe', '/d', '/c', cmd], capture_output=True, text=True, encoding='utf-8',
+                              errors='replace', timeout=timeout, env=_odm_env(), cwd=base)
+
+    # 1. search path of ODM's Python (json and sys only: does not load the modules that crash)
+    foreign, registry = [], []
+    try:
+        r = run('import sys, json; print(json.dumps([sys.winver, sys.path]))')
+        winver, path = json.loads(r.stdout.strip().splitlines()[-1])
+        own = os.path.normcase(os.path.abspath(base))
+        foreign = [p for p in path if p and os.path.exists(p)
+                   and not os.path.normcase(os.path.abspath(p)).startswith(own)]
+        registry = _python_registry(winver)
+    except Exception:
+        pass
+    # 2. the modules ODM needs
     code = ('import sys, numpy, cv2; from osgeo import gdal; '
             'print(sys.version.split()[0], numpy.__version__, cv2.__version__, gdal.__version__)')
-    cmd = f'call "{env_bat}" >nul && python -X utf8 -c "{code}"'
     try:
-        r = subprocess.run(['cmd.exe', '/d', '/c', cmd], capture_output=True, text=True, encoding='utf-8',
-                           errors='replace', timeout=timeout, env=_odm_env(), cwd=base)
+        r = run(code)
     except subprocess.TimeoutExpired:
-        return {'ok': False, 'code': None, 'meaning': f'no answer after {timeout} s', 'output': ''}
+        return {'ok': False, 'code': None, 'meaning': f'no answer after {timeout} s', 'output': '',
+                'foreign_paths': foreign, 'registry': registry}
     out = (r.stdout + r.stderr).strip()
+    res = {'foreign_paths': foreign, 'registry': registry}
     if r.returncode == 0:
         v = out.splitlines()[-1].split() if out else []
-        return {'ok': True, 'code': 0, 'meaning': '', 'output': out,
-                'versions': dict(zip(['python', 'numpy', 'opencv', 'gdal'], v))}
-    return {'ok': False, 'code': r.returncode, 'meaning': _exit_meaning(r.returncode).lstrip(' =').split(';')[0],
-            'output': out[-2000:]}
+        res.update(ok=True, code=0, meaning='', output=out,
+                   versions=dict(zip(['python', 'numpy', 'opencv', 'gdal'], v)))
+    else:
+        res.update(ok=False, code=r.returncode, meaning=_exit_meaning(r.returncode).lstrip(' =').split(';')[0],
+                   output=out[-2000:])
+    return res
 
 
 def run_odm(runner, odm_path, datasets_dir, project, options, tmp_dir=None):
@@ -1958,7 +2035,8 @@ def _timesift_odm_process(pathDIR,
                        _with_threads(options, block_threads) + ['--end-with', 'opensfm'], tmp_dir)
         if not os.path.isfile(sfm_done):
             raise TimeSiftError(f'ODM failed during the SfM of the multi-temporal block (exit code {code}{_exit_meaning(code)}). '
-                                f'See {os.path.join(workdir, "odm_" + BLOCK_NAME + ".log")}')
+                                f'See {os.path.join(workdir, "odm_" + BLOCK_NAME + ".log")}'
+                                + (_start_diagnosis(odm_path, code) if odm_runner == 'native' else ''))
     t1 = time.time()
     log(f'SfM on the multi-temporal block done ({t1 - t0:.0f} s)')
     all_shots = set(_stem(s) for s in _shots(sfm_done))
@@ -2096,7 +2174,8 @@ def _timesift_odm_process(pathDIR,
                             'memory, less detailed surface), or a computer with more memory. '
                             'The SfM is kept: running again resumes from the dense matching.')
                 raise TimeSiftError(f'ODM failed for epoch {epoch} (exit code {code}{_exit_meaning(code)}). '
-                                    f'See {os.path.join(workdir, "odm_" + epoch + ".log")}{hint}')
+                                    f'See {os.path.join(workdir, "odm_" + epoch + ".log")}{hint}'
+                                    + (_start_diagnosis(odm_path, code) if odm_runner == 'native' else ''))
             with open(ep_file, 'w', encoding='utf-8') as f:
                 json.dump(epoch_params, f, indent=1)
         check = verify_epoch_project(workdir, epoch, valid, list(epochs))

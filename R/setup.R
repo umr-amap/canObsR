@@ -630,6 +630,8 @@ canobs_activate_metashape <- function(key = NULL, server = NULL) {
            python = py, envdir = envdir, echo = FALSE), error = function(e) NULL)
    t <- tryCatch(jsonlite::fromJSON(utils::tail(strsplit(t$stdout, "\n")[[1]], 1)), error = function(e) NULL)
    vc <- .vc_runtime_version()
+   vc_old <- !is.na(vc) && utils::compareVersion(sub("^v", "", vc), "14.40") < 0
+   vc_url <- "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist"
    if (isTRUE(t$ok)) {
       .say("ok", "ODM starts (its Python ", t$versions$python, ", numpy ", t$versions$numpy, ", OpenCV ",
            t$versions$opencv, ", GDAL ", t$versions$gdal, ")")
@@ -638,18 +640,21 @@ canobs_activate_metashape <- function(key = NULL, server = NULL) {
            if (!is.null(t$code)) paste0(" (exit code ", t$code, if (nzchar(.nz(t$meaning, ""))) paste0(": ", t$meaning), ")")
            else paste0(" (", t$meaning, ")"), ": generate_mosaics(engine = \"odm\") will fail.")
       if (nzchar(.nz(t$output, ""))) message("     ", paste(utils::tail(strsplit(t$output, "\n")[[1]], 3), collapse = "\n     "))
+   }
+   # folders of another Python in the search path of ODM's Python: the usual cause of its crash at start
+   .odm_foreign_python(t, failed = isFALSE(t$ok))
+   if (isFALSE(t$ok) && length(t$foreign_paths) == 0)
       message("     What to try, in this order:\n",
-              "     1. install the latest Microsoft Visual C++ Redistributable x64 (administrator rights): ",
-              "https://aka.ms/vs/17/release/vc_redist.x64.exe", if (!is.na(vc)) paste0(" (installed: ", vc, ")"), ";\n",
-              "     2. remove the variables PYTHONHOME / PYTHONPATH of Windows if they are set (Windows settings > ",
+              if (vc_old) paste0("     - install the latest Microsoft Visual C++ Redistributable x64 (installed: ", vc,
+                                 "; administrator rights): ", vc_url, ";\n"),
+              "     - remove the variables PYTHONHOME / PYTHONPATH of Windows if they are set (Windows settings > ",
               "Environment variables);\n",
-              "     3. install ODM again (canobsR::canobs_install_odm()), check that the antivirus did not quarantine ",
+              "     - install ODM again (canobsR::canobs_install_odm()), check that the antivirus did not quarantine ",
               "files of C:/ODM;\n",
               "     then canobsR::canobs_sitrep() again.")
-   }
-   if (!isFALSE(t$ok) && !is.na(vc) && utils::compareVersion(sub("^v", "", vc), "14.40") < 0)
+   if (!isFALSE(t$ok) && vc_old)
       .say("ko", "Microsoft Visual C++ runtime ", vc, " is old: if ODM crashes (access violation), install the latest ",
-           "(https://aka.ms/vs/17/release/vc_redist.x64.exe, administrator rights)")
+           "(administrator rights): ", vc_url)
    g <- tryCatch(.canobs_python(c("-c", sprintf(paste0(
            "import json; from canobspy.timesift_odm import check_odm_gpu; ",
            "print(json.dumps(check_odm_gpu(r'%s', fix=True)))"), odm)), python = py, envdir = envdir, echo = FALSE),
@@ -664,6 +669,39 @@ canobs_activate_metashape <- function(key = NULL, server = NULL) {
       c("ko", "GPU check of ODM failed (see the log)"))
    .say(msg[1], msg[2])
    invisible(g)
+}
+
+# ODM's Python must not use the files of another Python installed on the computer (same version, e.g. 3.12 from
+# python.org): its _ctypes.pyd makes ODM crash at start (0xC0000005). They come in through the registry key
+# PythonPath that the installer of python.org writes, and that every Python of that version reads.
+.odm_foreign_python <- function(t, failed) {
+   fp <- unlist(t$foreign_paths)
+   if (!length(fp)) return(invisible(FALSE))
+   .say(if (failed) "ko" else "no", "ODM's Python ", if (failed) "probably crashes because it " else "", "uses ",
+        "folders of ANOTHER Python installed on this computer:\n       ", paste(fp, collapse = "\n       "))
+   reg <- t$registry
+   keys <- character()
+   if (length(reg) && NROW(reg)) {
+      reg <- as.data.frame(reg)
+      norm <- function(x) tolower(gsub("[\\\\/]+$", "", gsub("/", "\\\\", x)))
+      hit <- vapply(reg$paths, function(p) any(norm(unlist(p)) %in% norm(fp)), logical(1))
+      keys <- reg$key[hit]
+   }
+   if (length(keys)) {
+      message("     They are added by the Windows registry key", if (length(keys) > 1) "s", " ", paste(keys, collapse = ", "),
+              ",\n     written by the installer of python.org and read by every Python of that version, ODM's included.\n",
+              "     Fix (that other Python keeps working: it does not need this key). In a command prompt (cmd)",
+              if (any(startsWith(keys, "HKLM"))) " run as administrator" else "", ":")
+      for (k in keys)
+         message('       reg export "', k, '" "%USERPROFILE%\\canobs_backup_', sub("\\\\.*", "", k), '_PythonPath.reg" /y\n',
+                 '       reg delete "', k, '" /f')
+      message("     (to undo: double-click the .reg file in your user folder). Or uninstall that other Python if you do ",
+              "not use it. Then canobsR::canobs_sitrep() again.")
+   } else {
+      message("     Check the variables PYTHONPATH / PYTHONHOME of Windows (Windows settings > Environment variables), ",
+              "or uninstall that other Python if you do not use it. Then canobsR::canobs_sitrep() again.")
+   }
+   invisible(TRUE)
 }
 
 # Windows: version of the Microsoft Visual C++ 2015-2022 runtime x64 ("v14.44.35211.00"), NA if not found
