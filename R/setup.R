@@ -184,7 +184,7 @@
 # ---- engines ----------------------------------------------------------------------------------------
 .find_odm <- function(odm_path = NULL) {
    cand <- c(odm_path, getOption("canobsR.odm_path"), Sys.getenv("ODM_PATH"),
-             if (.is_windows()) "C:/ODM/run.bat")
+             if (.is_windows()) "C:/ODM/run.bat" else path.expand(c("~/ODM/run.sh", "/opt/ODM/run.sh", "/code/run.sh")))
    cand <- cand[!is.null(cand) & nzchar(cand)]
    hit <- cand[file.exists(cand) & !dir.exists(cand)]
    if (length(hit)) normalizePath(hit[1], winslash = "/") else NULL
