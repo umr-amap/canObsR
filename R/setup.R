@@ -865,7 +865,7 @@ canobs_install_odm <- function(dir = NULL, version = .odm_tested, reinstall = FA
       if (dir.exists(dir) && length(list.files(dir, all.files = TRUE, no.. = TRUE)))
          stop(dir, " exists and is not ODM: choose another dir.", call. = FALSE)
       .say("info", "download of the source of ODM ", version, " in ", dir, "...")
-      st <- system2("git", c("clone", "--quiet", "--depth", "1", "--branch", paste0("v", version),
+      st <- system2("git", c("-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1", "--branch", paste0("v", version),
                              "https://github.com/OpenDroneMap/ODM", shQuote(dir)))
       if (st != 0 || !file.exists(file.path(dir, "configure.sh")))
          stop("Download of ODM failed (internet, proxy?): git clone https://github.com/OpenDroneMap/ODM", call. = FALSE)
@@ -963,9 +963,16 @@ canobs_sitrep <- function() {
            if (low) " (low: free some space, and give generate_mosaics() a tmp_dir on another disk)")
    }
    smi <- Sys.which("nvidia-smi")
-   gpu <- if (nzchar(smi)) tryCatch(system2(smi, c("--query-gpu=name,driver_version", "--format=csv,noheader"),
-                                            stdout = TRUE, stderr = FALSE), error = function(e) character(0))
-   .say(if (length(gpu)) "ok" else "no", "NVIDIA GPU: ", if (length(gpu)) paste(gpu, collapse = "; ") else "none")
+   gpu <- if (nzchar(smi)) tryCatch(suppressWarnings(system2(smi, c("--query-gpu=name,driver_version", "--format=csv,noheader"),
+                                            stdout = TRUE, stderr = TRUE)), error = function(e) character(0))
+   if (any(grepl("version mismatch", gpu, ignore.case = TRUE))) {
+      # the NVIDIA driver was updated, but the old one is still loaded: the GPU is unusable until a restart
+      .say("ko", "NVIDIA GPU unusable: 'Driver/library version mismatch' (the NVIDIA driver was updated): RESTART the ",
+           "computer.")
+   } else {
+      gpu <- grep("failed|error", gpu, ignore.case = TRUE, value = TRUE, invert = TRUE)
+      .say(if (length(gpu)) "ok" else "no", "NVIDIA GPU: ", if (length(gpu)) paste(gpu, collapse = "; ") else "none")
+   }
    invisible(cfg)
 }
 
