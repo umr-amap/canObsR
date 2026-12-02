@@ -33,5 +33,5 @@ Suggests:
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
 VignetteBuilder: knitr
-URL: https://umr-amap.github.io/canobsR/, https://github.com/umr-amap/canobsR/
-BugReports: https://github.com/umr-amap/canobsR/issues
+URL: https://ppierre22.github.io/canObsR/, https://github.com/PPierre22/canObsR/
+BugReports: https://github.com/PPierre22/canObsR/issues

@@ -651,7 +651,7 @@ canobs_activate_metashape <- function(key = NULL, server = NULL) {
               "Environment variables);\n",
               "     - install ODM again (canobsR::canobs_install_odm()), check that the antivirus did not quarantine ",
               "files of C:/ODM;\n",
-              "     then canobsR::canobs_sitrep() again.")
+              "     then canobsR::canobs_sitrep() again. Known problems: ", .doc_url("articles/Known-issues.html"))
    if (!isFALSE(t$ok) && vc_old)
       .say("ko", "Microsoft Visual C++ runtime ", vc, " is old: if ODM crashes (access violation), install the latest ",
            "(administrator rights): ", vc_url)
@@ -696,7 +696,7 @@ canobs_activate_metashape <- function(key = NULL, server = NULL) {
          message('       reg export "', k, '" "%USERPROFILE%\\canobs_backup_', sub("\\\\.*", "", k), '_PythonPath.reg" /y\n',
                  '       reg delete "', k, '" /f')
       message("     (to undo: double-click the .reg file in your user folder). Or uninstall that other Python if you do ",
-              "not use it. Then canobsR::canobs_sitrep() again.")
+              "not use it. Then canobsR::canobs_sitrep() again.\n     Details: ", .doc_url("articles/Known-issues.html"))
    } else {
       message("     Check the variables PYTHONPATH / PYTHONHOME of Windows (Windows settings > Environment variables), ",
               "or uninstall that other Python if you do not use it. Then canobsR::canobs_sitrep() again.")
@@ -788,8 +788,11 @@ canobs_install_odm <- function(dir = "C:/ODM", version = .odm_tested, reinstall 
 #' @return Invisibly, the configuration (see [canobs_config()]).
 #' @export
 canobs_sitrep <- function() {
-   message("canobsR ", as.character(utils::packageVersion("canobsR")), " | ", R.version.string, " | ",
+   message("canobsR ", .canobs_build(), " | ", R.version.string, " | ",
            utils::sessionInfo()$running, " | ", Sys.info()[["machine"]])
+   .check_reinstalled()
+   for (v in c("PYTHONHOME", "PYTHONPATH")) if (nzchar(Sys.getenv(v)))
+      .say("info", v, " is set (", Sys.getenv(v), "): canobsR and ODM ignore it, but other programs may not.")
    cfg <- canobs_config()
    if (is.null(cfg)) {
       .say("ko", "canobs_setup() has not been run on this computer (or its configuration was deleted).")

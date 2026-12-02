@@ -267,6 +267,11 @@ def cpu_score(repeat=3):
     return round(best * 10 / 3, 2)
 
 
+def remote_paths(paths):
+    """{path: True if it is on a network drive}."""
+    return {p: is_remote(p) for p in paths}
+
+
 def is_remote(path):
     """True if path is on a network drive (Windows: UNC path or mapped network drive)."""
     p = os.path.abspath(path)

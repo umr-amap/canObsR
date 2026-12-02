@@ -82,7 +82,7 @@ EXEC_OPTIONS = {'--no-gpu': 0, '--max-concurrency': 1, '--optimize-disk-space': 
 GPS_ACCURACY = 10               # m, Metashape default accuracy of the camera positions (Reference settings)
 KEYPOINT_LIMIT = 10000          # keypoints per image (Metashape pipeline: 100000; see ENGINES.md, tests of 24/11/2026)
 TIMINGS_FILE = 'timings.csv'
-TMP_NAME = '_tmp'               # default folder of the temporary files, created by generate_Mosa() in out_dir_project
+TMP_NAME = '_tmp'               # default folder of the temporary files, created by generate_mosaics() in out_dir_project
 COLOR_FILE = 'color_gains.csv'
 
 # Metashape downscale factors -> ODM quality levels, at the same image resolution:
@@ -412,7 +412,7 @@ def list_epochs(path_in, group_by_flight=False, folder_names=None, check_dates=T
 def flights_report(path_in, folder_names=None, check_duplicates=True):
     """
     Report on the image folders before processing (no error, no change). For each image: folder, epoch as
-    generate_Mosa() would build it, EXIF date-time, GPS tags, identical copies elsewhere.
+    generate_mosaics() would build it, EXIF date-time, GPS tags, identical copies elsewhere.
     Returns a list of dicts (one per image) and a list of dicts (one per folder).
     """
     from .flights import parse_folder
@@ -454,7 +454,7 @@ def flights_report(path_in, folder_names=None, check_duplicates=True):
         times = sorted(r['exif_datetime'] for r in im if r['exif_datetime'])
         notes = []
         if ignored:
-            notes.append('ignored by generate_Mosa (no date in the folder name, or reserved name)')
+            notes.append('ignored by generate_mosaics (no date in the folder name, or reserved name)')
         if not im:
             notes.append('no image')
         if 'unknown' in d:
@@ -467,7 +467,7 @@ def flights_report(path_in, folder_names=None, check_duplicates=True):
             notes.append('some images taken on another day than the folder date')
         n_dup = sum(r['duplicate_of'] is not None for r in im)
         if n_dup:
-            notes.append(f'{n_dup} image(s) identical to another file (generate_Mosa would stop)')
+            notes.append(f'{n_dup} image(s) identical to another file (generate_mosaics would stop)')
         n_nogps = sum(r['gps'] is False for r in im)
         if n_nogps:
             notes.append(f'{n_nogps} image(s) without GPS tags')

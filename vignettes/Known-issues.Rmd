@@ -1,0 +1,238 @@
+---
+title: "Known issues"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Known issues}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = FALSE)
+```
+
+The problems met when canobsR was tested on laptops, desktop computers and servers, and what to do about them.
+Each entry gives what you see, the cause, and the solution. **Detected:** says what canobsR now checks by itself.
+
+Start with:
+
+```{r}
+canobsR::canobs_sitrep()
+```
+
+It checks the installation (Python environment, ODM, GPU, licences) and names most of the problems below. The
+problems of the installation itself (download, proxy, certificates, conda) are in the
+[installation guide](Installation-guide.html#troubleshooting).
+
+## After an update of canobsR
+
+### `unused argument`, or a function behaves like the old version
+
+**Cause.** The old version is still installed (`install_github()` without `force = TRUE` may skip the installation),
+or it is still loaded: R keeps the code it loaded when the session started.
+
+**Solution.**
+
+```{r}
+remotes::install_github("PPierre22/canObsR@v1-restructure", force = TRUE)
+# then restart R (RStudio: Session > Restart R)
+```
+
+**Detected.** `canobs_sitrep()` prints the commit installed (`canobsR 0.9.0.9000, commit d2c7c98 ...`).
+`canobs_sitrep()` and `generate_mosaics()` say when canobsR was reinstalled after the R session loaded it.
+
+## ODM on Windows
+
+### ODM stops at once with exit code `3221225477`, and its log is empty
+
+`3221225477` is `0xC0000005`, an *access violation*: ODM's own Python crashes as it starts, before it writes
+anything. It also crashes outside R, in a command prompt:
+
+```
+cd /d C:\ODM
+call win32env.bat
+python -c "import numpy"
+echo %ERRORLEVEL%
+```
+
+(prints `-1073741819`, the same code).
+
+**Cause 1 (seen on a laptop): another Python of the same version installed on the computer.** ODM 3.x comes with
+its own Python 3.12. The installer of Python from python.org writes a registry key
+(`HKCU\Software\Python\PythonCore\3.12\PythonPath`) that every Python 3.12 reads, ODM's included. ODM's Python then
+loads files of the other Python (here `_ctypes.pyd`), which do not match its own, and crashes.
+
+**Solution.** In a command prompt (`cmd`), save the key, then delete it. The other Python keeps working: it does
+not need this key. To undo, double-click the saved `.reg` file.
+
+```
+reg export "HKCU\Software\Python\PythonCore\3.12\PythonPath" "%USERPROFILE%\canobs_backup_PythonPath.reg" /y
+reg delete "HKCU\Software\Python\PythonCore\3.12\PythonPath" /f
+```
+
+If the key is under `HKLM` instead of `HKCU`, run the command prompt as administrator. You can also uninstall the
+other Python if you do not use it.
+
+**Detected.** `canobs_sitrep()` and `canobs_setup()` start ODM's Python, list the folders of another Python in
+its search path and the registry key that adds them, and print these two commands. When ODM crashes during
+`generate_mosaics()`, the error names this cause.
+
+**Cause 2: an old Microsoft Visual C++ runtime.** The ODM installer updates it only when it is run with
+administrator rights. If the version is older than 14.40, install the latest *Visual C++ Redistributable x64* from
+[Microsoft](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) (administrator rights). If its
+installer says that a newer version is already installed, the runtime is not the cause.
+
+**Detected.** `canobs_sitrep()` warns when the runtime is older than 14.40.
+
+**Cause 3: an incomplete ODM.** For example, files quarantined by the antivirus. Install ODM again with
+`canobs_install_odm()`, and check the quarantine of the antivirus for files of `C:\ODM`.
+
+### Other exit codes of ODM
+
+| Code | Meaning | Usual cause |
+|---|---|---|
+| `3221225477` = `0xC0000005` | access violation | see above, when the log is empty; otherwise often memory |
+| `3221226505` = `0xC0000409` | stack buffer overrun | often out of memory |
+| `3221225781` = `0xC0000135` | a DLL was not found | incomplete ODM, antivirus |
+| `3221225794` = `0xC0000142` | a DLL failed to initialise | same as above |
+
+canobsR translates these codes in its error messages.
+
+### ODM does not use the NVIDIA GPU
+
+The ODM installer copies a dummy `nvcuda.dll` that hides the NVIDIA driver. `canobs_setup()` renames it. If it
+cannot (administrator rights), `canobs_sitrep()` says which file to rename. See
+[Is the GPU really used?](Installation-guide.html#is-the-gpu-really-used)
+
+### ODM in a folder with spaces or accents
+
+ODM fails there. `canobs_install_odm()` refuses such a folder; the default is `C:/ODM`.
+
+### `PYTHONHOME` or `PYTHONPATH` set in Windows
+
+QGIS, ArcGIS or another Python sometimes set them for the whole computer. canobsR removes them for its own Python
+and for ODM, and `canobs_sitrep()` notes when they are set. Other programs may still be disturbed by them.
+
+## ODM on Linux
+
+Install ODM natively and give its `run.sh` to `canobs_setup(odm_path = "~/ODM/run.sh")`. canobsR also looks for
+it in `~/ODM`, `/opt/ODM` and `/code`. With docker (`odm_runner = "docker"`), canobsR runs the container with your
+user, so the files it writes are yours and not root's. It also gives the GPU to the container when the image tag
+contains `gpu`, which needs the NVIDIA Container Toolkit.
+
+## Processing
+
+### The computer freezes during the alignment (SfM) of a chunk
+
+**Cause.** The feature detection needs about 1.4 GB per thread. On a laptop with 28 processors and 18 GB free, 11
+threads fit; more saturated the memory.
+
+**Solution.** `n_cores = "auto"` (the default) now chooses the threads within the free memory. Close the heavy
+programs (browser, other R sessions) before a long run.
+
+### A server is slower than a laptop
+
+**Cause.** The cores of a server are often slower, and several steps of ODM use few of them. The matching of the
+SfM even slows down with more than 16 threads: 18.9 min with 50 threads and 2.8 min with 16, on a server with 64.
+
+**Solution.** canobsR caps the SfM at 16 threads. Set the Windows power plan to *High performance*:
+`canobs_sitrep()` notes when a computer without battery uses *Balanced*. A server gains by its memory, which lets
+it process several dates at the same time (`parallel_epochs`), more than by its processors.
+
+### `OpenMVS ran out of memory`, or the dense matching fails
+
+**Detected.** The date is processed again automatically on the processor with half of the threads: same result,
+slower.
+
+**Solution, if it still fails:** `parallel_epochs = 1`, fewer threads (`n_cores = 8`), or
+`downscale_factor_depth_map = 4`. The last option uses depth maps at 1/4 of the image size instead of 1/2, so it
+needs less memory but gives a less detailed surface. A smaller chunk (`chunk_size`) does not reduce the memory per
+date: what counts is the number of images of the date.
+
+### `tiled = TRUE` in the summary of a chunk: dates fused by parts
+
+**Cause.** The depth maps of a date did not fit in memory to be fused at once, so ODM fused them by parts. The
+depth maps are the same, but it is slower: about 1.5 h more per date of 500 images on a server. On Windows, the
+limit is the RAM plus the page file.
+
+**Solution.** A larger page file on a disk with space (Windows settings, or ask the administrator).
+`suggest_settings()` predicts which dates will be fused by parts.
+
+### A chunk does not start: `needs ... GB, ... GB free`
+
+**Cause.** During a chunk, the SfM block of all its dates takes about 45 MB per image until the end of the chunk.
+Each date being processed takes about 0.35 GB per image with the default depth maps (measured on 20 Mpx images),
+until its mosaic is made.
+
+**Solution.** Free some space, or put `stage_dir` / `project_dir` on a larger disk, or make smaller chunks.
+`suggest_settings()` gives the disk needed per chunk.
+
+**Detected.** `generate_mosaics()` checks the disk before each chunk, and limits the dates processed at the same
+time to the free disk.
+
+### Very slow processing with flights or outputs on a network drive
+
+**Cause.** ODM reads each image several times, and writes and reads its project a lot.
+
+**Solution.** Keep the flights and `out_dir` on the network drive, and give a local `stage_dir`: the images of each
+chunk are copied there, processed there, and deleted when its mosaics are made.
+
+```{r}
+generate_mosaics(plan, stage_dir = "D:/canobs_stage", tmp_dir = "D:/canobs_stage/tmp")
+```
+
+**Detected.** `suggest_settings()` proposes a `stage_dir`, and `generate_mosaics()` warns when the flights, the
+projects or the temporary files are on a network drive.
+
+### Little free space on the system disk (Windows)
+
+Windows, R and some programs write their temporary files on `C:`. With a few GB free, they may fail in the middle
+of a run. **Detected.** `generate_mosaics()` warns below 15 GB.
+
+### `in N parts ... placed relative to each other by GPS` in the summary of a chunk
+
+**Cause.** The SfM could not link all the images of the chunk into a single block. ODM placed the parts relative
+to each other with the GPS of the images, which is accurate to a few metres. This was seen on a chunk of 10 dates
+(5115 images) flown with two drones.
+
+**Consequence.** Dates, or zones, of different parts may be shifted relative to each other.
+`align_mosaics()` corrects the shifts between dates.
+
+### Two runs do not give exactly the same mosaic
+
+For the same tree, the image used for the mosaic, and hence its colour or its exact outline, may change between
+two runs with different settings (threads, depth maps, chunks). This is expected. Compare runs made with the same
+settings, and judge the series after `align_mosaics()`.
+
+## Flights
+
+### A folder is ignored, or the date is wrong
+
+The date is read from the name of the folder, in the format `YYYYMMDD` (for example `RGB_20250101`).
+`check_flights()` lists the folders it cannot read.
+
+### Two drones, or two cameras, under one name
+
+`check_flights()` reads the camera model in the EXIF of the images. It warns when a folder contains another camera
+than the other folders with the same drone name, which is usually a folder named wrongly. Flights of two drones on
+the same date are planned separately with `plan_mosaics(split_drones = TRUE)` (the default).
+
+## Co-registration
+
+### `BrokenProcessPool` during `align_mosaics()`
+
+**Cause.** A process of AROSICS ran out of memory and was stopped by the system.
+
+**Detected.** `align_mosaics()` retries automatically with 4 times fewer processes, then with one.
+
+## Metashape
+
+* **No activated licence:** `generate_mosaics(engine = "metashape")` stops before starting, and
+  `library(canobsR)` reminds it. See [Metashape](Installation-guide.html#metashape-optional).
+* **Module before 2.3 on Windows:** it does not support the Python 3.12 of canobsR. Use 2.3 or later. A 2.x
+  licence works with every 2.x module.
+
+## Something else
+
+Open an issue on <https://github.com/PPierre22/canObsR/issues> with the output of `canobs_sitrep()`, the error,
+and the log it names: `out_dir/logs/<chunk>.log` for `generate_mosaics()`.

@@ -38,14 +38,14 @@ lighter mosaics and spectral indices, ready for the analysis.
 
 ``` r
 install.packages("remotes")
-remotes::install_github("umr-amap/canobsR")
+remotes::install_github("PPierre22/canObsR@v1-restructure")
 canobsR::canobs_setup()   # Python, OpenDroneMap (Windows), checks: 5-15 min, once
 ```
 
 Then, optionally, `canobs_install_metashape()` for Metashape.
 `canobs_sitrep()` checks the installation at any time. Details:
 [installation
-guide](https://umr-amap.github.io/canobsR/articles/Installation-guide.html).
+guide](https://ppierre22.github.io/canObsR/articles/Installation-guide.html).
 
 ## A typical run
 
@@ -113,28 +113,30 @@ prefix (`RGB_`) is free; the date is `YYYYMMDD`.
 
 ## Documentation
 
-- [Installation](https://umr-amap.github.io/canobsR/articles/Installation-guide.html)
+- [Installation](https://ppierre22.github.io/canObsR/articles/Installation-guide.html)
 - [Orthomosaics of a long
-  series](https://umr-amap.github.io/canobsR/articles/Generate-orthomosaics.html)
+  series](https://ppierre22.github.io/canObsR/articles/Generate-orthomosaics.html)
 - [Co-registration of a series of
-  orthomosaics](https://umr-amap.github.io/canobsR/articles/Align-orthomosaics.html)
+  orthomosaics](https://ppierre22.github.io/canObsR/articles/Align-orthomosaics.html)
 - [Lighter mosaics and spectral
-  indices](https://umr-amap.github.io/canobsR/articles/Aggregate-mosaics.html)
+  indices](https://ppierre22.github.io/canObsR/articles/Aggregate-mosaics.html)
 - [canobspy: the Python
-  package](https://umr-amap.github.io/canobsR/articles/canobspy-python.html)
+  package](https://ppierre22.github.io/canObsR/articles/canobspy-python.html)
+- [Known issues and their
+  solutions](https://ppierre22.github.io/canObsR/articles/Known-issues.html)
 - [Reference: one page per
-  function](https://umr-amap.github.io/canobsR/reference/index.html)
+  function](https://ppierre22.github.io/canObsR/reference/index.html)
 
 ## Citation
 
 Leblanc H., Tulet H., Ploton P. (2026). canobsR: multi-temporal
 orthomosaics of long series of drone flights. R package version 1.0.0.
-<https://github.com/umr-amap/canobsR>
+<https://github.com/PPierre22/canObsR>
 
 `citation("canobsR")` gives the same reference.
 
 ## Licence, help
 
 MIT licence. Questions and bugs:
-<https://github.com/umr-amap/canobsR/issues>, with the output of
+<https://github.com/PPierre22/canObsR/issues>, with the output of
 `canobs_sitrep()`.

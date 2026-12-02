@@ -452,7 +452,9 @@ generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"
    rule <- strrep("=", 100)
    message(rule, "\ngenerate_mosaics(): ", length(unique(plan$epoch)), " dates in ", length(unique(plan$chunk)),
            " chunks (", paste(flights_dir, collapse = ", "), ")\n  -> ", out_dir, "\n", rule)
+   .check_reinstalled()
    .check_free_space(c(out_dir = out_dir, tmp_dir = tmp_dir, projects = d_proj))
+   .check_places(flights_dir, out_dir, d_proj, tmp_dir, opt$stage_dir)
 
    # settings: the crs is decided once for the whole series; a change of settings is reported
    set <- if (file.exists(f_set)) jsonlite::read_json(f_set, simplifyVector = TRUE) else NULL
@@ -562,7 +564,8 @@ generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"
    if (nrow(failed)) {
       for (k in unique(failed$chunk)) message("  [!!] ", k, ": ", paste(failed$epoch[failed$chunk == k], collapse = ", "),
                                                "\n       ", failed$message[failed$chunk == k][1])
-      message("  Run the same command again to retry them (the mosaics made are kept).")
+      message("  Run the same command again to retry them (the mosaics made are kept).\n",
+              "  Known problems and their solutions: ", .doc_url("articles/Known-issues.html"))
    }
    missing <- setdiff(ep$epoch, jr$epoch)
    if (length(missing)) message("  not processed in this run: ", length(missing), " dates (option chunks)")
@@ -635,6 +638,34 @@ generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"
    invisible(gb)
 }
 
+
+# Network drives and system disk: warnings for what made runs slow or fail on test computers
+.check_places <- function(flights_dir, out_dir, d_proj, tmp_dir, stage_dir) {
+   p <- c(flights = flights_dir[1], projects = if (is.null(stage_dir)) d_proj, tmp_dir = tmp_dir,
+          stage_dir = stage_dir, out_dir = out_dir)
+   rem <- tryCatch(.canobs_call("resources", "remote_paths", paths = I(unname(p)), .echo = FALSE),
+                   error = function(e) NULL)
+   is_rem <- function(nm) nm %in% names(p) && isTRUE(rem[[p[[nm]]]])
+   if (is_rem("flights") && is.null(stage_dir))
+      warning("the flights are on a network drive (", p[["flights"]], "): ODM reads each image several times, which is ",
+              "slow there. Give a local folder: generate_mosaics(..., stage_dir = \"D:/canobs_stage\") copies the images ",
+              "of each chunk there and deletes them when its mosaics are made.", call. = FALSE, immediate. = TRUE)
+   for (nm in intersect(c("projects", "tmp_dir", "stage_dir"), names(p)))
+      if (is_rem(nm))
+         warning(nm, " is on a network drive (", p[[nm]], "): the ODM projects and temporary files are written and read ",
+                 "a lot, which is very slow and can fail there. Choose a local disk (stage_dir, tmp_dir, project_dir).",
+                 call. = FALSE, immediate. = TRUE)
+   if (is_rem("out_dir") && is.null(stage_dir))
+      message("note: out_dir is on a network drive: fine for the mosaics, but give a local stage_dir for the processing.")
+   if (.Platform$OS.type == "windows") {
+      sd <- paste0(Sys.getenv("SystemDrive", "C:"), "/")
+      f <- tryCatch(.canobs_call("resources", "disk_free_gb", paths = I(sd), .echo = FALSE)[[sd]], error = function(e) NULL)
+      if (!is.null(f) && as.numeric(f) < 15)
+         warning("only ", f, " GB free on the system disk ", sd, ": Windows, R and some programs write their temporary ",
+                 "files there and may fail when it is full. Free some space.", call. = FALSE, immediate. = TRUE)
+   }
+   invisible(rem)
+}
 
 # Summary of a chunk processed with ODM (report written by canobspy: cameras, images aligned, parts of the SfM block,
 # colour calibration, dates in parallel, time and tiling per date)

@@ -43,7 +43,7 @@ Rtools is **not** needed: canobsR contains no code to compile.
 
 ```{r}
 install.packages("remotes")
-remotes::install_github("umr-amap/canobsR")
+remotes::install_github("PPierre22/canObsR@v1-restructure")
 ```
 
 > During the development of version 1.0, use the development branch instead:
@@ -206,7 +206,7 @@ canobsR::canobs_sitrep()
 ```
 
 prints what is installed and checks that it still works (it installs nothing). **Copy its output, and the log
-file it names, in any bug report** (<https://github.com/umr-amap/canobsR/issues>).
+file it names, in any bug report** (<https://github.com/PPierre22/canObsR/issues>).
 
 A first real test, on a folder of drone images (one subfolder per date, e.g. `RGB_20250101`):
 
@@ -225,6 +225,7 @@ chk$folders
 | `the path of conda contains spaces or accents` | Some packages fail to install there (frequent with Windows user names). `canobs_setup(conda = "miniforge")` installs Miniforge in `C:/canobs-miniforge3` in that case. |
 | `The Python environment of canobsR is not installed` | `canobs_setup()` has not been run on this computer, or the environment was deleted: run it. |
 | `ODM WILL NOT USE THE GPU` | See *NVIDIA GPU* above. |
+| ODM stops at once, exit code `3221225477`, empty log | ODM's own Python crashes: see [Known issues](Known-issues.html#odm-stops-at-once-with-exit-code-3221225477-and-its-log-is-empty). `canobs_sitrep()` names the cause. |
 | Anything else | `canobs_setup(reinstall = TRUE)` recreates the environment from scratch. Otherwise, open an issue with the output of `canobs_sitrep()` and the log. |
 
 ## Uninstall

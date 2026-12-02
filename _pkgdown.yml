@@ -1,4 +1,4 @@
-url: https://umr-amap.github.io/canobsR/
+url: https://ppierre22.github.io/canObsR/
 
 template:
   bootstrap: 5
@@ -26,6 +26,7 @@ articles:
   - Align-orthomosaics
   - Aggregate-mosaics
   - canobspy-python
+  - Known-issues
 
 reference:
 - title: Installation
