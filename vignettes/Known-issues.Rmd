@@ -24,6 +24,15 @@ It checks the installation (Python environment, ODM, GPU, licences) and names mo
 problems of the installation itself (download, proxy, certificates, conda) are in the
 [installation guide](Installation-guide.html#troubleshooting).
 
+## Python environment
+
+### `CondaSSLError` during `canobs_setup()`
+
+**Cause.** The network refuses or intercepts the connections to `conda.anaconda.org` (proxy, filtering of the
+institution). **Detected.** `canobs_setup()` tries again with the system certificates, then with the mirror
+`repo.prefix.dev`, which installed the environment on a Linux laptop where conda-forge gave these errors. If
+every source fails, see the [installation guide](Installation-guide.html#troubleshooting).
+
 ## After an update of canobsR
 
 ### `unused argument`, or a function behaves like the old version
@@ -118,7 +127,10 @@ and for ODM, and `canobs_sitrep()` notes when they are set. Other programs may s
 `canobs_install_odm()` compiles ODM 3.6.2 in `~/ODM` (see the [installation guide](Installation-guide.html)).
 
 * **`You are not on Ubuntu 21.04`**: the script of ODM compiles only on Ubuntu 20.04, 21.04 and 24.04 (not 22.04).
-  Use docker on other distributions.
+  It reads the version with `lsb_release -r`, which gives `22.3` on Linux Mint 22.3, although Mint 22 is built on
+  Ubuntu 24.04 with the same packages. **Detected:** `canobs_install_odm()` reads the Ubuntu version a system is
+  built on (`UBUNTU_CODENAME` in `/etc/os-release`) and gives it to the script of ODM. Use docker on other
+  distributions (Linux Mint 21 is built on Ubuntu 22.04, for example).
 * **Nothing happens in RStudio**: ODM needs the administrator password, which RStudio cannot ask.
   `canobs_install_odm()` prints the command to run in a terminal.
 * **NVIDIA GPU not used**: ODM was compiled without the CUDA toolkit. Install it (`/usr/local/cuda`), then

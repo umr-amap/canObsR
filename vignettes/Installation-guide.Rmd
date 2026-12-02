@@ -140,8 +140,8 @@ What `canobs_setup()` does, and does not do:
   records it in the configuration and checks the GPU. To install it by hand: `ODM_Setup_x.y.z.exe` from
   <https://github.com/OpenDroneMap/ODM/releases>, then `canobs_setup()` again (or
   `canobs_setup(odm_path = "D:/ODM/run.bat")` if it is not in `C:/ODM`).
-* **Linux** (Ubuntu 24.04, 21.04 or 20.04, the versions ODM supports): ODM is compiled on the computer, in
-  `~/ODM`:
+* **Linux** (Ubuntu 24.04, 21.04 or 20.04, the versions ODM supports, or a system built on them: Linux Mint 22 or
+  20, Pop!_OS...): ODM is compiled on the computer, in `~/ODM`:
 
   ```{r}
   canobsR::canobs_install_odm()

@@ -39,6 +39,8 @@
 #' chk$folders[chk$folders$status != "ok", ]
 #' }
 check_flights <- function(path_in, folder_names = NULL, check_duplicates = TRUE, verbose = TRUE) {
+   if (!dir.exists(path_in)) stop("Folder not found: ", path_in, " (the folder that contains one subfolder per flight, ",
+                                  "e.g. RGB_20250101)", call. = FALSE)
    res <- .canobs_call("timesift_odm", "flights_report", path_in = normalizePath(path_in, winslash = "/"),
                             folder_names = if (is.null(folder_names)) NULL else as.list(folder_names),
                             check_duplicates = check_duplicates)

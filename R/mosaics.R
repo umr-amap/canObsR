@@ -89,6 +89,8 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
       cs <- if (inherits(settings, "canobs_settings")) settings$settings$chunk_size else settings$chunk_size
       if (!is.null(cs)) chunk_size <- cs
    }
+   if (!dir.exists(flights_dir)) stop("Folder not found: ", flights_dir, " (the folder that contains one subfolder ",
+                                      "per flight, e.g. RGB_20250101)", call. = FALSE)
    flights_dir <- normalizePath(flights_dir, winslash = "/", mustWork = TRUE)
    dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
    f_plan <- file.path(out_dir, "plan.csv")

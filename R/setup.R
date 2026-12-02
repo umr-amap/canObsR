@@ -437,6 +437,8 @@ canobs_setup <- function(envname = "canobs", conda = "auto", conda_dir = NULL, o
    if (!isTRUE(st$ok)) todo <- c(todo, "AROSICS test failed (step 4): send the log to the developers")
    if (is.null(odm)) {
       todo <- c(todo, if (.is_windows()) "install ODM, needed to make mosaics:   canobsR::canobs_install_odm()"
+                      else if (Sys.info()[["sysname"]] == "Linux" && !is.na(.ubuntu_base()$version))
+                         "install ODM, needed to make mosaics (compiled here, 1-2 h):   canobsR::canobs_install_odm()"
                       else "ODM, needed to make mosaics, runs with docker: generate_mosaics(..., odm_runner = \"docker\")")
    } else if (identical(gpu$status, "dummy_present")) {
       todo <- c(todo, paste0("ODM will not use the GPU: rename ", gpu$path, " to nvcuda.dll.odm_dummy (as administrator)"))
@@ -612,12 +614,14 @@ canobs_activate_metashape <- function(key = NULL, server = NULL) {
       .say("info", "To install it (no administrator rights needed):")
       .say("info", "   canobsR::canobs_install_odm()            # ODM ", .odm_tested, " in C:/ODM, found automatically afterwards")
       .say("info", "Already installed elsewhere?  canobsR::canobs_setup(odm_path = \"D:/ODM/run.bat\")")
+   } else if (Sys.info()[["sysname"]] == "Linux" && !is.na(.ubuntu_base()$version)) {
+      .say("info", "To install it (compiled on this computer: 1-2 h, administrator password):")
+      .say("info", "   canobsR::canobs_install_odm()            # ODM ", .odm_tested, " in ~/ODM, found automatically afterwards")
+      .say("info", "Already installed elsewhere?  canobsR::canobs_setup(odm_path = \"<ODM folder>/run.sh\")")
    } else {
-      .say("info", "On Linux and macOS, ODM runs with docker: generate_mosaics(..., odm_runner = \"docker\")",
+      .say("info", "On this system, ODM runs with docker: generate_mosaics(..., odm_runner = \"docker\")",
            if (nzchar(Sys.which("docker"))) " (docker is installed)" else " (install docker first: https://docs.docker.com/get-docker/)")
-      if (Sys.info()[["sysname"]] == "Linux")
-         .say("info", "Native installation on Linux (Ubuntu 20.04/21.04/24.04, 1-2 h): canobsR::canobs_install_odm(); ",
-              "already installed elsewhere: canobsR::canobs_setup(odm_path = \"<ODM folder>/run.sh\")")
+      .say("info", "Already installed natively?  canobsR::canobs_setup(odm_path = \"<ODM folder>/run.sh\")")
    }
    invisible(list(status = "no_odm"))
 }
@@ -820,6 +824,21 @@ canobs_install_odm <- function(dir = NULL, version = .odm_tested, reinstall = FA
    invisible(run)
 }
 
+# Ubuntu version of this Linux, also for the systems built on Ubuntu (Linux Mint, Pop!_OS...: UBUNTU_CODENAME),
+# if ODM compiles on it: list(version = "24.04" or NA, derivative, name)
+.ubuntu_base <- function(file = "/etc/os-release") {
+   os <- tryCatch(utils::read.table(file, sep = "=", col.names = c("k", "v"), quote = "\"", stringsAsFactors = FALSE,
+                                    comment.char = ""), error = function(e) NULL)
+   os <- if (is.null(os)) list() else stats::setNames(as.list(os$v), os$k)
+   name <- if (length(os$PRETTY_NAME)) os$PRETTY_NAME else "unknown system"
+   ok <- c(focal = "20.04", hirsute = "21.04", noble = "24.04")
+   if (identical(os$ID, "ubuntu"))
+      return(list(version = if (isTRUE(os$VERSION_ID %in% ok)) os$VERSION_ID else NA_character_,
+                  derivative = FALSE, name = name))
+   code <- if (length(os$UBUNTU_CODENAME)) os$UBUNTU_CODENAME else ""
+   list(version = if (code %in% names(ok)) unname(ok[code]) else NA_character_, derivative = TRUE, name = name)
+}
+
 # Linux: ODM compiled from its source with configure.sh (Ubuntu 20.04 / 21.04 / 24.04, sudo, 1-2 h).
 # Returns the path of run.sh, or NULL (with the command to run in a terminal) when it cannot be done from here.
 .install_odm_linux <- function(dir, version, reinstall, log) {
@@ -830,12 +849,10 @@ canobs_install_odm <- function(dir = NULL, version = .odm_tested, reinstall = FA
       .say("ok", "ODM ", .odm_version(run), " already installed in ", dir, " (reinstall = TRUE to install it again)")
       return(run)
    }
-   os <- tryCatch(utils::read.table("/etc/os-release", sep = "=", col.names = c("k", "v"), quote = "\"",
-                                    stringsAsFactors = FALSE), error = function(e) NULL)
-   os <- if (is.null(os)) list() else stats::setNames(as.list(os$v), os$k)
-   if (!identical(os$ID, "ubuntu") || !isTRUE(os$VERSION_ID %in% c("20.04", "21.04", "24.04"))) {
-      .say("ko", "ODM compiles natively on Ubuntu 20.04, 21.04 or 24.04 only (this computer: ",
-           if (length(os$PRETTY_NAME)) os$PRETTY_NAME else "unknown", "). Use docker instead: ",
+   ub <- .ubuntu_base()
+   if (is.na(ub$version)) {
+      .say("ko", "ODM compiles natively on Ubuntu 20.04, 21.04 or 24.04, and on the systems built on them (Linux Mint ",
+           "20 and 22, Pop!_OS...) only (this computer: ", ub$name, "). Use docker instead: ",
            "https://docs.docker.com/engine/install/, then generate_mosaics(..., odm_runner = \"docker\").")
       return(NULL)
    }
@@ -855,7 +872,22 @@ canobs_install_odm <- function(dir = NULL, version = .odm_tested, reinstall = FA
       writeLines(c("ODM downloaded by canobsR::canobs_install_odm()", format(Sys.time())),
                  file.path(dir, ".canobsR_installed"))
    }
-   cmd <- paste0("cd ", shQuote(dir), " && bash configure.sh ", if (reinstall) "reinstall" else "install")
+   # system built on Ubuntu (Linux Mint...): same packages, but the script of ODM checks the version with
+   # 'lsb_release -r', which gives the version of the derivative (22.3): a small lsb_release gives it the Ubuntu one
+   shim <- ""
+   if (ub$derivative) {
+      sd <- file.path(dir, ".canobs_lsb")
+      dir.create(sd, showWarnings = FALSE)
+      writeLines(c("#!/bin/sh",
+                   "# written by canobsR: the Ubuntu version this system is built on, for configure.sh of ODM",
+                   paste0('case "$*" in *s*) echo "', ub$version, '" ;; *) printf "Release:\\t', ub$version,
+                          '\\n" ;; esac')),
+                 file.path(sd, "lsb_release"))
+      Sys.chmod(file.path(sd, "lsb_release"), "755")
+      shim <- paste0("PATH=", shQuote(sd), ":$PATH ")
+      .say("info", ub$name, " is built on Ubuntu ", ub$version, ": ODM is compiled as for Ubuntu ", ub$version, ".")
+   }
+   cmd <- paste0("cd ", shQuote(dir), " && ", shim, "bash configure.sh ", if (reinstall) "reinstall" else "install")
    sudo_free <- identical(suppressWarnings(system2("sudo", c("-n", "true"), stdout = FALSE, stderr = FALSE)), 0L)
    terminal <- isatty(stdin()) && !nzchar(Sys.getenv("RSTUDIO"))
    if (!sudo_free && !terminal) {
