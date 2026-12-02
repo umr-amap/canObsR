@@ -126,6 +126,9 @@ and for ODM, and `canobs_sitrep()` notes when they are set. Other programs may s
 
 `canobs_install_odm()` compiles ODM 3.6.2 in `~/ODM` (see the [installation guide](Installation-guide.html)).
 
+* **`Each download failed!` ... `ceres-solver-2.0.0.tar.gz` ... `404`**: the site of Ceres (a library compiled by
+  ODM 3.6.2) no longer serves this archive. **Detected:** `canobs_install_odm()` takes the same version from the
+  GitHub of Ceres. Run it again: the compilation resumes where it stopped.
 * **`You are not on Ubuntu 21.04`**: the script of ODM compiles only on Ubuntu 20.04, 21.04 and 24.04 (not 22.04).
   It reads the version with `lsb_release -r`, which gives `22.3` on Linux Mint 22.3, although Mint 22 is built on
   Ubuntu 24.04 with the same packages. **Detected:** `canobs_install_odm()` reads the Ubuntu version a system is

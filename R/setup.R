@@ -839,6 +839,22 @@ canobs_install_odm <- function(dir = NULL, version = .odm_tested, reinstall = FA
    list(version = if (code %in% names(ok)) unname(ok[code]) else NA_character_, derivative = TRUE, name = name)
 }
 
+# Download addresses of the SuperBuild of ODM that no longer work, replaced by the same version elsewhere
+# (ODM 3.6.2: ceres-solver.org no longer serves ceres-solver-2.0.0.tar.gz, 404 since 2026)
+.odm_url_fixes <- c("http://ceres-solver.org/ceres-solver-2.0.0.tar.gz" =
+                       "https://github.com/ceres-solver/ceres-solver/archive/refs/tags/2.0.0.tar.gz")
+.odm_source_fixes <- function(dir) {
+   for (f in list.files(file.path(dir, "SuperBuild", "cmake"), "^External-.*\\.cmake$", full.names = TRUE)) {
+      x <- readLines(f, warn = FALSE)
+      y <- x
+      for (old in names(.odm_url_fixes)) y <- gsub(old, .odm_url_fixes[[old]], y, fixed = TRUE)
+      if (!identical(x, y)) {
+         writeLines(y, f)
+         .say("info", "address of a source of ODM that no longer works replaced in ", basename(f))
+      }
+   }
+}
+
 # Linux: ODM compiled from its source with configure.sh (Ubuntu 20.04 / 21.04 / 24.04, sudo, 1-2 h).
 # Returns the path of run.sh, or NULL (with the command to run in a terminal) when it cannot be done from here.
 .install_odm_linux <- function(dir, version, reinstall, log) {
@@ -891,6 +907,7 @@ canobs_install_odm <- function(dir = NULL, version = .odm_tested, reinstall = FA
       shim <- paste0("PATH=", shQuote(sd), ":$PATH ")
       .say("info", ub$name, " is built on Ubuntu ", ub$version, ": ODM is compiled as for Ubuntu ", ub$version, ".")
    }
+   .odm_source_fixes(dir)
    cmd <- paste0("cd ", shQuote(dir), " && ", shim, "bash configure.sh ", if (reinstall) "reinstall" else "install")
    sudo_free <- identical(suppressWarnings(system2("sudo", c("-n", "true"), stdout = FALSE, stderr = FALSE)), 0L)
    terminal <- isatty(stdin()) && !nzchar(Sys.getenv("RSTUDIO"))
