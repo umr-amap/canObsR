@@ -695,7 +695,9 @@ def _watch_depthmaps(project_dir, stop, every=60, gpu_base=None, state=None):
             el = (time.time() - t0) / 60
             left = f', about {el / done * (total - done):.0f} min left for the depth maps' if total > done else ''
             log(f'{os.path.basename(project_dir)}: dense matching: {done}/{total or "?"} depth maps in {el:.0f} min{left}')
-        if gpu_base is None or used or warned or (total and done >= total):
+        # the first minutes of OpenMVS (choice of the neighbour views) run on the processor: the GPU is judged only
+        # once depth maps are being written
+        if gpu_base is None or used or warned or done <= 0 or (total and done >= total):
             continue
         g = nvidia_status()
         if not g:
@@ -720,6 +722,8 @@ def _watch_depthmaps(project_dir, stop, every=60, gpu_base=None, state=None):
             log('!' * 100)
 
 
+SUBSCENES_RE = re.compile(r'Fusing depthmaps for (\d+) scenes')
+SKIPPED_RE = re.compile(r'Sub-scene .*?(scene_\d+)\.mvs could not be reconstructed')
 PROGRESS_RE = re.compile(r'^\s*(.*?)\s*(\d{1,3})%\.\.\.')
 QUIET_RE = re.compile(r'^\s*(Block \[\(|Rendering material|Loading odm_textured|Found material)')
 
@@ -797,6 +801,9 @@ def _start_diagnosis(odm_path, code):
             + '. canobsR::canobs_sitrep() gives the fix.')
 
 
+AFTER_DENSE_STAGES = ('odm_filterpoints', 'odm_meshing', 'mvs_texturing', 'odm_georeferencing', 'odm_dem',
+                      'odm_orthophoto')
+SKIPPED_PARTS = {}   # epoch -> {'skipped': parts of the area not reconstructed, 'parts': parts} (report of the chunk)
 RUN_STATE = {}       # per ODM project, set by run_odm(): {'densify_failed': the dense matching failed, 'gpu_idle': ...}
 PARALLEL_EPOCHS = 1  # epochs processed at the same time (their lines are prefixed with the epoch)
 
@@ -905,7 +912,8 @@ def run_odm(runner, odm_path, datasets_dir, project, options, tmp_dir=None):
     # ODM is run with its own python: it must not inherit the python environment of the caller (conda, reticulate)
     env = _odm_env(tmp_dir)
     started, gpu_lines, shown = {}, [], {}
-    st = RUN_STATE[project] = {'densify_failed': False, 'gpu_idle': None}
+    st = RUN_STATE[project] = {'densify_failed': False, 'gpu_idle': None, 'stage': None, 'failed_stage': None,
+                               'subscenes': None, 'skipped_subscenes': []}
     pre = f'[{project}] ' if PARALLEL_EPOCHS > 1 else ''
     timings = os.path.join(datasets_dir, TIMINGS_FILE)
     new_file = not os.path.isfile(timings)
@@ -920,7 +928,8 @@ def run_odm(runner, odm_path, datasets_dir, project, options, tmp_dir=None):
         from .resources import nvidia_status
         g0 = nvidia_status()
         watcher = threading.Thread(target=_watch_depthmaps, args=(os.path.join(datasets_dir, project), stop),
-                                   kwargs={'gpu_base': (g0[0]['mem_used_mb'] or 0) if g0 else None, 'state': st},
+                                   kwargs={'gpu_base': (g0[0]['mem_used_mb'] or 0) if g0 and '--no-gpu' not in cmd else None,
+                                           'state': st},
                                    daemon=True)
         watcher.start()
         for line in proc.stdout:
@@ -935,6 +944,7 @@ def run_odm(runner, odm_path, datasets_dir, project, options, tmp_dir=None):
                 MONITOR_STATE['stage'], MONITOR_STATE['step'] = (m.group(2), '') if m.group(1) == 'Running' else (MONITOR_STATE['stage'], MONITOR_STATE['step'])
                 if m.group(1) == 'Running':
                     started[m.group(2)] = time.time()
+                    st['stage'] = m.group(2)
                 elif m.group(2) in started:
                     t_start, t_end = started.pop(m.group(2)), time.time()
                     fmt = '%Y-%m-%d %H:%M:%S'
@@ -943,10 +953,21 @@ def run_odm(runner, odm_path, datasets_dir, project, options, tmp_dir=None):
                     tfile.flush()
             elif GPU_RE.search(line) and len(gpu_lines) < 5 and line.strip() not in gpu_lines:
                 gpu_lines.append(line.strip())
-            if 'ran out of memory' in line or re.search(r'stages[\\/]openmvs\.py', line):
+            sub = SUBSCENES_RE.search(line)
+            if sub:
+                st['subscenes'] = int(sub.group(1))
+            if SKIPPED_RE.search(line):
+                st['skipped_subscenes'].append(SKIPPED_RE.search(line).group(1))
+            if re.search(r'stages[\\/]openmvs\.py', line):
                 st['densify_failed'] = True
         code = proc.wait()
         stop.set()
+        if code != 0:
+            # stage that failed (the warning 'OpenMVS ran out of memory, we're going to turn on tiling' is not a
+            # failure: ODM goes on by parts)
+            st['failed_stage'] = st['stage']
+            if st['stage'] == 'openmvs':
+                st['densify_failed'] = True
     if gpu_lines:
         log('GPU information found in the ODM log: ' + ' | '.join(gpu_lines))
     return code
@@ -2166,7 +2187,21 @@ def _timesift_odm_process(pathDIR,
                 rerun = ['--rerun-from', 'openmvs']
             code = run_odm(odm_runner, odm_path, workdir, epoch, opts + rerun, tmp_dir)
             failed = RUN_STATE.get(epoch, {}).get('densify_failed')
-            if not os.path.isfile(ortho) and failed and '--no-gpu' not in opts:
+            fstage = RUN_STATE.get(epoch, {}).get('failed_stage')
+            skipped = list(RUN_STATE.get(epoch, {}).get('skipped_subscenes') or [])
+            if not os.path.isfile(ortho) and fstage in AFTER_DENSE_STAGES:
+                # failed after the dense matching (e.g. texturing out of memory, 0xC0000409): resumed from that stage
+                # with half of the threads; the depth maps and the point cloud are kept (hours of computation)
+                cur = opts[opts.index('--max-concurrency') + 1] if '--max-concurrency' in opts else os.cpu_count()
+                n_thr = max(1, int(cur or 2) // 2)
+                log('*' * 100)
+                log(f'Epoch {epoch}: ODM failed in {fstage} (exit code {code}{_exit_meaning(code).split(";")[0]}). '
+                    f'Second try from {fstage} with {n_thr} threads (less memory); the point cloud is kept.')
+                log('*' * 100)
+                code = run_odm(odm_runner, odm_path, workdir, epoch,
+                               _with_threads(opts, n_thr) + ['--rerun-from', fstage], tmp_dir)
+                failed = RUN_STATE.get(epoch, {}).get('densify_failed')
+            elif not os.path.isfile(ortho) and failed and '--no-gpu' not in opts:
                 # OpenMVS failed, usually for lack of memory (GPU memory of a laptop, or RAM with many threads):
                 # second try on the processor, with half of the threads. Same results, slower.
                 cur = opts[opts.index('--max-concurrency') + 1] if '--max-concurrency' in opts else os.cpu_count()
@@ -2178,6 +2213,19 @@ def _timesift_odm_process(pathDIR,
                 code = run_odm(odm_runner, odm_path, workdir, epoch,
                                _with_threads(opts, n_thr) + ['--no-gpu', '--rerun-from', 'openmvs'], tmp_dir)
                 failed = RUN_STATE.get(epoch, {}).get('densify_failed')
+                skipped = list(RUN_STATE.get(epoch, {}).get('skipped_subscenes') or [])
+            elif RUN_STATE.get(epoch, {}).get('skipped_subscenes') is not None:
+                skipped = list(RUN_STATE[epoch]['skipped_subscenes'])
+            # parts of the area whose point cloud could not be made (ODM fuses the depth maps by parts when memory
+            # lacks, and skips a part that fails): the mosaic may have a hole or a smeared zone there
+            n_sub = RUN_STATE.get(epoch, {}).get('subscenes')
+            if skipped and os.path.isfile(ortho):
+                SKIPPED_PARTS[epoch] = {'skipped': len(skipped), 'parts': n_sub}
+                log('!' * 100)
+                log(f'Epoch {epoch}: {len(skipped)} part(s) of the area out of {n_sub or "?"} could not be reconstructed '
+                    f'by ODM ({", ".join(skipped)}): CHECK THE MOSAIC for a hole or a smeared zone. More memory '
+                    f'(Windows page file) avoids the fusion by parts.')
+                log('!' * 100)
             if not os.path.isfile(ortho):
                 hint = ''
                 if failed:
@@ -2228,6 +2276,9 @@ def _timesift_odm_process(pathDIR,
             log(f'Epoch {epoch}: project emptied, mosaic kept ({size / 1e9:.1f} GB freed)')
         log(f'Epoch {epoch} finished ({time.time() - te:.0f} s)')
         report['epochs'][epoch].update(minutes=round((time.time() - te) / 60, 1), status='done')
+        if epoch in SKIPPED_PARTS:
+            report['epochs'][epoch].update(missing_parts=SKIPPED_PARTS[epoch]['skipped'],
+                                           parts=SKIPPED_PARTS[epoch]['parts'])
         running.discard(epoch)
         return out
 

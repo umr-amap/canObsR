@@ -157,6 +157,32 @@ slower.
 needs less memory but gives a less detailed surface. A smaller chunk (`chunk_size`) does not reduce the memory per
 date: what counts is the number of images of the date.
 
+### ODM fails in `mvs_texturing` (exit code `3221226505` = `0xC0000409`, `Whoops! You ran out of memory!`)
+
+**Cause.** The texturing of a large date (here 768 images, on a server with 100 GB) ran out of memory while it
+blended the textures, after hours of dense matching.
+
+**Detected.** The date is resumed from the stage that failed, with half of the threads (less memory). The depth
+maps and the point cloud are kept. (Before this correction, canobsR took it for a failure of the dense matching
+and computed the date again on the processor: about 4 hours lost.)
+
+### `missing_parts` in the summary of a chunk: parts of the area not reconstructed
+
+**Cause.** When the depth maps of a date do not fit in memory, ODM fuses them by parts (sub-scenes), and skips a
+part that fails (`Sub-scene ... could not be reconstructed, skipping`). The mosaic may then have a hole, or a smeared
+zone, where that part was.
+
+**What to do.** Look at these mosaics. More virtual memory (Windows page file) lets ODM fuse the date at once.
+
+**Detected.** canobsR counts the parts skipped per date, prints a warning and adds the column `missing_parts` to
+the summary of the chunk.
+
+### `ODM IS NOT USING THE NVIDIA GPU` for a large date, then fast depth maps
+
+For the first minutes, OpenMVS chooses the neighbour views of each image on the processor, and the GPU is idle. For
+dates of more than about 500 images, this lasted longer than the 3 minutes after which canobsR warned. **Corrected**:
+the GPU is now judged only once the depth maps are being written.
+
 ### `tiled = TRUE` in the summary of a chunk: dates fused by parts
 
 **Cause.** The depth maps of a date did not fit in memory to be fused at once, so ODM fused them by parts. The

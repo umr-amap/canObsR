@@ -703,11 +703,18 @@ generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"
                  camera = if (length(cam)) paste(names(cam), collapse = "+") else "",
                  minutes = if (is.null(x$minutes)) NA else x$minutes,
                  tiled = if (is.null(x$tiled)) NA else x$tiled,
+                 missing_parts = if (is.null(x$missing_parts)) 0 else
+                    paste0(x$missing_parts, "/", if (is.null(x$parts)) "?" else x$parts),
                  status = if (is.null(x$status)) "not done" else x$status, stringsAsFactors = FALSE)
    }))
    if (length(unique(tab$camera)) < 2) tab$camera <- NULL
    if (!any(tab$tiled %in% TRUE)) tab$tiled <- NULL
+   miss <- tab$date[tab$missing_parts != "0"]
+   if (!length(miss)) tab$missing_parts <- NULL
    message(paste("   ", utils::capture.output(print(tab, row.names = FALSE)), collapse = "\n"))
+   if (length(miss))
+      say("[!!] missing_parts: parts of the area that ODM could not reconstruct when it fused the depth maps by parts ",
+          "(", paste(miss, collapse = ", "), "): CHECK THESE MOSAICS for a hole or a smeared zone.")
    if ("tiled" %in% names(tab))
       say("tiled = TRUE: the memory was not enough to fuse the depth maps of the date at once; ODM fused them by ",
           "parts (same depth maps, slower). More virtual memory (Windows page file) or RAM avoids it.")
