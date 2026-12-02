@@ -31,14 +31,22 @@ indices, ready for the analysis.
 
 ## Installation
 
+The minimum, once per computer:
+
 ```r
 install.packages("remotes")
 remotes::install_github("PPierre22/canObsR@v1-restructure")
-canobsR::canobs_setup()   # Python, OpenDroneMap (Windows), checks: 5-15 min, once
+canobsR::canobs_setup()         # Python environment (GDAL, AROSICS) and checks: 5-15 min
+canobsR::canobs_install_odm()   # OpenDroneMap, the photogrammetry engine (Windows: a few minutes; Linux: 1-2 h)
+canobsR::canobs_sitrep()        # checks the whole installation, at any time
 ```
 
-Then, optionally, `canobs_install_metashape()` for Metashape. `canobs_sitrep()` checks the installation at any
-time. Details: [installation guide](https://ppierre22.github.io/canObsR/articles/Installation-guide.html).
+Optionally, `canobs_install_metashape()` for Metashape. Details: [installation
+guide](https://ppierre22.github.io/canObsR/articles/Installation-guide.html).
+
+**Test data**: 3 flights over the same forest (133 images), on [Zenodo](https://zenodo.org/records/14748367)
+([download canObsR_data.zip](https://zenodo.org/records/14748367/files/canObsR_data.zip?download=1)); the flight
+folders are in `canObsR_data/1_my_drone_data`. Run the steps below on it to check that everything works.
 
 ## A typical run
 

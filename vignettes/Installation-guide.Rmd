@@ -28,7 +28,7 @@ packages `terra` and `sf`, nor with other Python installations of your computer.
 | R package canobsR | everything | `remotes::install_github()` |
 | conda (Miniforge if you have none) | the Python environment | `canobs_setup()` |
 | environment `canobs`: Python 3.12, GDAL, AROSICS, canobspy | everything | `canobs_setup()` |
-| [OpenDroneMap](https://opendronemap.org) (ODM) | `generate_mosaics(engine = "odm")`, the default | you (installer), detected by `canobs_setup()` |
+| [OpenDroneMap](https://opendronemap.org) (ODM) | `generate_mosaics(engine = "odm")`, the default | `canobs_install_odm()` (Windows: installer, a few minutes; Linux: compiled, 1-2 h); an ODM already installed is detected by `canobs_setup()` |
 | Agisoft Metashape Professional (2.x licence) | `generate_mosaics(engine = "metashape")` | you (application), `canobs_install_metashape()` (Python module), optional |
 | NVIDIA GPU | ODM 3 to 4 times faster | optional |
 
@@ -129,13 +129,16 @@ What `canobs_setup()` does, and does not do:
 
 ## 4. Install OpenDroneMap (default photogrammetry engine)
 
-* **Windows**: `canobs_setup()` offers to install it; otherwise, at any time:
+ODM is needed to make mosaics; `canobs_setup()` does not install it by itself (on Windows, in an interactive session,
+it only offers to). Install it with:
 
-  ```{r}
-  canobsR::canobs_install_odm()
-  ```
+```{r}
+canobsR::canobs_install_odm()
+```
 
-  It downloads the installer of the version of ODM used to test canobsR (3.6.2, 245 MB), installs it in `C:/ODM`
+If ODM is already installed, it says so and records it.
+
+* **Windows**: it downloads the installer of the version of ODM used to test canobsR (3.6.2, 245 MB), installs it in `C:/ODM`
   without administrator rights (Windows may ask permission to install the Microsoft Visual C++ libraries: accept),
   records it in the configuration and checks the GPU. To install it by hand: `ODM_Setup_x.y.z.exe` from
   <https://github.com/OpenDroneMap/ODM/releases>, then `canobs_setup()` again (or
@@ -227,12 +230,20 @@ canobsR::canobs_sitrep()
 prints what is installed and checks that it still works (it installs nothing). **Copy its output, and the log
 file it names, in any bug report** (<https://github.com/PPierre22/canObsR/issues>).
 
-A first real test, on a folder of drone images (one subfolder per date, e.g. `RGB_20250101`):
+A first real test, on the **test data** of canobsR: 3 flights over the same forest (133 images), on
+[Zenodo](https://zenodo.org/records/14748367) ([download canObsR_data.zip](https://zenodo.org/records/14748367/files/canObsR_data.zip?download=1)).
+Unzip it, then:
 
 ```{r}
-chk <- canobsR::check_flights("D:/my_data/rawData")   # reads the EXIF of the images, changes nothing
+flights <- "C:/canobs_test/canObsR_data/1_my_drone_data"      # the folder that contains the flight folders
+chk <- canobsR::check_flights(flights)                         # reads the EXIF of the images, changes nothing
 chk$folders
+s <- canobsR::suggest_settings(flights)                        # settings for this computer
+plan <- canobsR::plan_mosaics(flights, "C:/canobs_test/results", settings = s)
+canobsR::generate_mosaics(plan, settings = s)                  # 3 mosaics: 20 min to 2 h depending on the computer
 ```
+
+With your own data: one subfolder per date, e.g. `RGB_20250101` (see the [README](../index.html)).
 
 ## Troubleshooting
 
