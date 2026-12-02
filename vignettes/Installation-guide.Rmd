@@ -163,15 +163,22 @@ that cannot be missed: rename it yourself, once, as administrator. Without an NV
 ### Is the GPU really used?
 
 `canobs_setup()` checks that nothing hides the NVIDIA driver, but only a real computation shows whether ODM uses the
-GPU. During `generate_mosaics()`, canobsR watches the GPU while the depth maps are computed and prints a warning
-that cannot be missed if it stays idle (`ODM IS NOT USING THE NVIDIA GPU`); the processing goes on, on the processor
-(3 to 10 times slower). Then, ODM stopped:
+GPU. During `generate_mosaics()`, canobsR watches the GPU while the depth maps are computed, and prints a warning
+that cannot be missed if it stays idle (`ODM IS NOT USING THE NVIDIA GPU`) or if OpenMVS fails on the GPU and ODM
+goes on on the processor (`OpenMVS FAILED ON THE GPU`; ODM itself does it silently). The processing goes on, on the
+processor (3 to 10 times slower). To know why, at any time, even during the run:
 
 ```{r}
-canobsR::canobs_check_odm_gpu("D:/bouamir/2_mosaics/projects")
+canobsR::canobs_check_odm_gpu()
 ```
 
-runs the dense matching for a few minutes with all its messages and says whether the GPU is used, and why not.
+In a few seconds, without running ODM, it checks the computer (NVIDIA driver, start of CUDA as ODM checks it, ODM's
+dummy `nvcuda.dll`, power settings) and reads the logs of the last `generate_mosaics()` (or of the `out_dir` given),
+date by date: GPU used, idle, or failed. It ends with the probable cause and what to do. `test = TRUE` also runs
+OpenMVS for a few minutes on a scene of the project, with all its messages: this needs a project that still exists,
+i.e. `generate_mosaics()` paused during the depth maps of a date, or run with `keep_projects = TRUE` (canobsR empties
+the project of each date once its mosaic is made).
+
 Frequent causes, seen on our computers:
 
 * **laptop with the Windows energy saver on, or on battery**: the NVIDIA GPU is left unused or limited to a few

@@ -446,6 +446,11 @@ generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"
    plan <- as.data.frame(plan)
    flights_dir <- unique(plan$flights_dir)
    d_ortho <- file.path(out_dir, "orthomosaics"); d_dem <- file.path(out_dir, "dem"); d_log <- file.path(out_dir, "logs")
+   cfg0 <- canobs_config()                  # last run: canobs_check_odm_gpu() reads its logs without argument
+   if (!is.null(cfg0)) {
+      cfg0$last_out_dir <- normalizePath(out_dir, winslash = "/", mustWork = FALSE)
+      try(saveRDS(cfg0, .canobs_config_file()), silent = TRUE)
+   }
    d_proj <- if (is.null(opt$project_dir)) file.path(out_dir, "projects") else opt$project_dir
    if (is.null(tmp_dir)) tmp_dir <- file.path(out_dir, "_tmp")
    for (d in c(d_ortho, d_log, d_proj, tmp_dir, if (keep_dem) d_dem)) dir.create(d, recursive = TRUE, showWarnings = FALSE)

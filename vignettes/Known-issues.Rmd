@@ -109,6 +109,11 @@ canobsR translates these codes in its error messages.
 
 ### ODM does not use the NVIDIA GPU
 
+Run `canobs_check_odm_gpu()`: it checks the computer and reads the logs of the last run, and gives the probable
+cause. ODM falls back to the processor silently in two cases, both now reported by canobsR: it does not find the
+NVIDIA driver (`No CUDA drivers detected`), or OpenMVS fails on the GPU (`OpenMVS failed with GPU ... Falling back to
+CPU`), often for lack of GPU memory on a laptop (then `downscale_factor_depth_map = 4`).
+
 The ODM installer copies a dummy `nvcuda.dll` that hides the NVIDIA driver. `canobs_setup()` renames it. If it
 cannot (administrator rights), `canobs_sitrep()` says which file to rename. See
 [Is the GPU really used?](Installation-guide.html#is-the-gpu-really-used)

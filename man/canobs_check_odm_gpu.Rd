@@ -2,35 +2,53 @@
 % Please edit documentation in R/gpu.R
 \name{canobs_check_odm_gpu}
 \alias{canobs_check_odm_gpu}
-\title{Does ODM use the NVIDIA GPU?}
+\title{Does ODM use the NVIDIA GPU, and if not, why?}
 \usage{
-canobs_check_odm_gpu(project_dir, seconds = 240)
+canobs_check_odm_gpu(
+  out_dir = canobs_config()$last_out_dir,
+  test = FALSE,
+  seconds = 240
+)
 }
 \arguments{
-\item{project_dir}{character. An ODM project folder of canobsR (e.g. \code{out_dir/projects} of \code{\link[=generate_mosaics]{generate_mosaics()}},
-or \code{out_dir_project} of \code{\link[=generate_mosaics]{generate_mosaics()}}): the first \code{scene.mvs} found in it is used.}
+\item{out_dir}{character. \code{out_dir} of \code{\link[=generate_mosaics]{generate_mosaics()}}, whose logs are read. Default: the last
+\code{\link[=generate_mosaics]{generate_mosaics()}} run on this computer. \code{NULL} when there was none: only the computer is checked.}
+
+\item{test}{logical. Also runs OpenMVS on a scene of a project in \code{out_dir} (see Description).}
 
 \item{seconds}{numeric. Maximum duration of the test.}
 }
 \value{
-Invisibly, a list: \code{gpu_used}, \code{gpu_mem_mb}, \code{gpu_util} (peaks during the test), \code{cuda_lines} (messages of
-OpenMVS about CUDA), \code{last_lines}, \code{gpus}.
+Invisibly, a list: \code{cause}, \code{fix}, \code{checks} (status and text of each check), \code{dates} (what the logs say
+per date), and \code{test} (results of the test of OpenMVS, if run).
 }
 \description{
-Runs for a few minutes the dense matching of OpenMVS (the step of ODM that uses the GPU) on a scene of an existing
-ODM project, at low resolution, with all its messages, while the NVIDIA GPU is watched; then says whether OpenMVS
-found and used the GPU and, if not, shows its messages about CUDA. Nothing of the project is modified.
+Says why ODM does or does not use the NVIDIA GPU for the dense matching (depth maps, the step of ODM that uses it),
+in a few seconds and without running ODM:
+\itemize{
+\item the \strong{computer}: NVIDIA driver (\code{nvidia-smi}), start of CUDA as ODM checks it, ODM's dummy \code{nvcuda.dll}
+(Windows), power settings (battery, energy saver, power limit of the GPU), memory of the GPU;
+\item the \strong{logs of \code{\link[=generate_mosaics]{generate_mosaics()}}} (\verb{out_dir/logs/}), date by date: GPU used, GPU idle, or OpenMVS failed on the
+GPU and ODM computed on the processor (ODM does so silently: \verb{OpenMVS failed with GPU ... Falling back to CPU}),
+with the messages of OpenMVS about CUDA.
+}
 
-Use it when \code{\link[=generate_mosaics]{generate_mosaics()}} warns that ODM does not use the GPU (\verb{ODM IS NOT USING THE NVIDIA GPU}), or after
-installing ODM on a new computer, once a first chunk has passed the alignment (SfM) step. Stop any running ODM
-first: two programs on the GPU would disturb the test.
+It ends with the probable cause and what to do.
+
+With \code{test = TRUE}, it also runs the dense matching of OpenMVS for a few minutes on a scene of an ODM project, while
+the GPU is watched, and shows all the messages of OpenMVS. A scene exists only while a date is being processed:
+canobsR empties the project of each date once its mosaic is made. So pause \code{\link[=generate_mosaics]{generate_mosaics()}} during the depth
+maps of a date (Escape, or close R), or run it with \code{keep_projects = TRUE}, then run this test.
 
 Frequent causes of an unused GPU: ODM's dummy \code{nvcuda.dll} (renamed by \code{\link[=canobs_setup]{canobs_setup()}}); a laptop in power saving
 mode or on battery (Windows: Settings > System > Power > "Best performance", and the profile of the maker's
-software); a GPU without enough memory for the depth maps (then \code{downscale_factor_depth_map = 4}).
+software); a GPU without enough memory for the depth maps (then \code{downscale_factor_depth_map = 4}); a driver updated
+without restarting the computer.
 }
 \examples{
 \dontrun{
-canobs_check_odm_gpu("D:/bouamir/2_mosaics/projects")
+canobs_check_odm_gpu()                                  # logs of the last generate_mosaics()
+canobs_check_odm_gpu("D:/bouamir/2_mosaics")            # logs of another run
+canobs_check_odm_gpu("D:/bouamir/2_mosaics", test = TRUE)
 }
 }

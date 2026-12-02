@@ -612,6 +612,166 @@ def check_odm_gpu(odm_path, fix=True):
     return {'status': 'dummy_present', 'path': dummy}
 
 
+def cuda_status():
+    """
+    Starts CUDA the way ODM checks it (nvcuda.dll of System32 on Windows, libcuda.so on Linux): {'ok', 'error',
+    'devices': [{'name', 'memory_mb', 'compute'}]}. Fails when the driver is missing, broken or too old for CUDA.
+    """
+    import ctypes
+    lib = 'libcuda.so.1' if sys.platform != 'win32' else os.path.join(os.environ.get('SystemRoot', r'C:\Windows'),
+                                                                        'System32', 'nvcuda.dll')
+    try:
+        cu = ctypes.CDLL(lib)
+    except OSError as e:
+        return {'ok': False, 'error': f'{os.path.basename(lib)} cannot be loaded ({e}): no NVIDIA driver', 'devices': []}
+    try:
+        r = cu.cuInit(0)
+        if r != 0:
+            return {'ok': False, 'error': f'cuInit failed (CUDA error {r}): driver broken, too old, or GPU disabled',
+                    'devices': []}
+        n = ctypes.c_int()
+        cu.cuDeviceGetCount(ctypes.byref(n))
+        devs = []
+        for i in range(n.value):
+            name = ctypes.create_string_buffer(256)
+            cu.cuDeviceGetName(name, 256, i)
+            mem = ctypes.c_size_t()
+            (getattr(cu, 'cuDeviceTotalMem_v2', None) or cu.cuDeviceTotalMem)(ctypes.byref(mem), i)
+            ma, mi = ctypes.c_int(), ctypes.c_int()
+            cu.cuDeviceComputeCapability(ctypes.byref(ma), ctypes.byref(mi), i)
+            devs.append({'name': name.value.decode(errors='replace'), 'memory_mb': round(mem.value / 2 ** 20),
+                         'compute': f'{ma.value}.{mi.value}'})
+        return {'ok': bool(devs), 'error': '' if devs else 'CUDA started but found no device', 'devices': devs}
+    except Exception as e:  # noqa: BLE001
+        return {'ok': False, 'error': f'{type(e).__name__}: {e}', 'devices': []}
+
+
+GPU_LOG_RE = re.compile(r'cuda|gpu|out of memory|nvcuda|graphics card', re.I)
+
+
+def gpu_in_logs(log_files):
+    """
+    What the logs of generate_mosaics() say about the GPU, per date: 'used' (GPU busy during the depth maps),
+    'idle' (watcher: GPU idle), 'fallback' (OpenMVS failed on the GPU, ODM computed on the processor), 'no_driver'
+    (ODM did not find the NVIDIA driver), 'disabled' (--no-gpu), with the messages about CUDA before a fallback.
+    Returns [{'log', 'epoch', 'status', 'lines'}], in the order of the logs.
+    """
+    out = []
+    for path in log_files:
+        try:
+            f = open(path, encoding='utf-8', errors='replace')
+        except OSError:
+            continue
+        epoch, st, recent, cuda = None, {}, [], {}
+        with f:
+            for line in f:
+                line = line.rstrip()
+                m = re.search(r'Running: .*?--project-path \S+ (\S+)', line)
+                if m:
+                    epoch = m.group(1)
+                    continue
+                if epoch is None or epoch == BLOCK_NAME:
+                    continue
+                if GPU_LOG_RE.search(line) and not line.startswith('[INFO]    running'):
+                    recent = (recent + [line[:300]])[-8:]
+                s = None
+                if 'Falling back to CPU' in line:
+                    s = 'fallback'
+                elif 'No CUDA drivers detected' in line or 'No nvidia-smi detected' in line:
+                    s = 'no_driver'
+                elif 'Disabling GPU features' in line:
+                    s = 'disabled' if epoch not in st else None    # --no-gpu of canobsR's second try: keep the cause
+                elif 'IS NOT USING THE NVIDIA GPU' in line:
+                    s = 'idle'
+                elif 'GPU in use for the dense matching' in line:
+                    s = 'used'
+                if s and (st.get(epoch) in (None, 'used', 'idle') or s in ('fallback', 'no_driver')):
+                    st[epoch] = s
+                    if s == 'fallback':
+                        cuda[epoch] = list(recent)
+        out += [{'log': os.path.basename(path), 'epoch': e, 'status': v, 'lines': cuda.get(e, [])}
+                for e, v in st.items()]
+    return out
+
+
+def gpu_diagnosis(odm_path, log_files=()):
+    """
+    Why ODM does or does not use the NVIDIA GPU, without running ODM: NVIDIA driver, ODM's dummy nvcuda.dll, start
+    of CUDA (as ODM checks it), power settings, GPU memory, and what the logs of generate_mosaics() say per date.
+    Returns {'checks': [[status, text]], 'dates': [...], 'cause': text, 'fix': text}.
+    """
+    from .resources import nvidia_status, power_warning
+    checks, cause, fix = [], '', ''
+
+    def add(status, text):
+        checks.append([status, text])
+    g = nvidia_status()
+    if g:
+        add('ok', f'NVIDIA GPU: {g[0]["name"]}, {g[0]["mem_total_mb"]:.0f} MB'
+            + (f', power limit {g[0]["power_limit_w"]:.0f} W' if g[0].get('power_limit_w') else ''))
+    else:
+        add('ko', 'no NVIDIA GPU answers (nvidia-smi missing or failing: no NVIDIA card, driver not installed, or '
+                  'driver updated without restarting the computer)')
+        cause, fix = 'no usable NVIDIA GPU or driver', ('install the NVIDIA driver (or restart the computer after an '
+                                                        'update of the driver), then canobs_check_odm_gpu() again')
+    cu = cuda_status()
+    if cu['ok']:
+        d = cu['devices'][0]
+        add('ok', f'CUDA starts (as ODM checks it): {d["name"]}, {d["memory_mb"]} MB, compute capability {d["compute"]}')
+    else:
+        add('ko', f'CUDA does not start: {cu["error"]}')
+        if not cause:
+            cause, fix = 'CUDA does not start', 'update the NVIDIA driver, restart the computer'
+    if sys.platform == 'win32' and odm_path:
+        dm = check_odm_gpu(odm_path, fix=False)
+        if dm['status'] == 'dummy_present':
+            add('ko', f'dummy nvcuda.dll of the ODM installer present ({dm["path"]}): OpenMVS loads it instead of the '
+                      f'NVIDIA driver')
+            if not cause:
+                cause = "ODM's dummy nvcuda.dll hides the NVIDIA driver"
+                fix = (f'rename {dm["path"]} to nvcuda.dll.odm_dummy (as administrator if needed), or run '
+                       f'canobsR::canobs_setup() again')
+        elif dm['status'] in ('no_dummy', 'renamed'):
+            add('ok', "no dummy nvcuda.dll in ODM (it would hide the NVIDIA driver)")
+    pw = power_warning()
+    if pw:
+        add('ko', pw)
+    if g and g[0].get('power_limit_w') and g[0]['power_limit_w'] < 30:
+        add('ko', f'power limit of the GPU {g[0]["power_limit_w"]:.0f} W: power saving mode (laptop on battery, or '
+                  f'energy saving profile of Windows or of the maker\'s software)')
+    dates = gpu_in_logs(log_files)
+    n = {k: sum(d['status'] == k for d in dates) for k in ('used', 'idle', 'fallback', 'no_driver', 'disabled')}
+    if dates:
+        add('ok' if n['used'] and not (n['idle'] or n['fallback'] or n['no_driver']) else 'ko',
+            'logs of generate_mosaics(): ' + ', '.join(f'{v} date(s) {k}' for k, v in n.items() if v)
+            + ' (used: GPU busy during the depth maps; fallback: OpenMVS failed on the GPU and ODM computed on the '
+              'processor; no_driver: ODM did not find the driver; idle: GPU idle during the depth maps)')
+    if not cause and n['no_driver']:
+        cause, fix = 'ODM did not find the NVIDIA driver when it ran', ('check the driver (nvidia-smi), restart the '
+                                                                         'computer, run again')
+    if not cause and n['fallback']:
+        lines = ' '.join(l for d in dates if d['status'] == 'fallback' for l in d['lines'])
+        if re.search(r'out of memory|cudaErrorMemoryAllocation|CUDA_ERROR_OUT_OF_MEMORY', lines, re.I):
+            cause = 'not enough GPU memory for the depth maps: OpenMVS failed on the GPU and ODM used the processor'
+            fix = ('generate_mosaics(..., downscale_factor_depth_map = 4) needs 4 times less GPU memory (less detailed '
+                   'surface); close the programs that use the GPU')
+        else:
+            cause = 'OpenMVS failed on the GPU and ODM computed on the processor (messages below)'
+            fix = ('update the NVIDIA driver and restart; if it goes on: canobs_check_odm_gpu(test = TRUE) during a run, '
+                   'or downscale_factor_depth_map = 4 if the GPU has little memory')
+    if not cause and n['idle']:
+        cause = 'GPU idle during the depth maps although nothing above blocks it'
+        fix = ('laptop: plug it in, Settings > System > Power > "Best performance", performance profile of the maker\'s '
+               'software; check in the NVIDIA control panel that DensifyPointCloud.exe may use the NVIDIA GPU; then '
+               'canobs_check_odm_gpu(test = TRUE) while ODM is paused')
+    if not cause and pw:
+        cause, fix = 'power settings may limit the GPU', 'plug the computer in and choose "Best performance"'
+    if not cause and not dates:
+        fix = ('no log of generate_mosaics() read: give its out_dir, or run a first chunk (the logs say, per date, '
+               'whether the GPU was used)')
+    return {'checks': checks, 'dates': dates, 'cause': cause, 'fix': fix}
+
+
 def probe_openmvs_gpu(odm_path, scene, seconds=240, out_dir=None):
     """
     Runs the dense matching of OpenMVS (the program of ODM that uses the GPU) for a few minutes on an existing scene
@@ -718,7 +878,7 @@ def _watch_depthmaps(project_dir, stop, every=60, gpu_base=None, state=None):
             log(f'ODM IS NOT USING THE NVIDIA GPU ({g["name"]}: {g["mem_used_mb"]:.0f} MB used, {g["util"]:.0f} % for '
                 f'{idle} min while the depth maps are computed){power}.')
             log('The dense matching runs on the processor: 3 to 10 times slower. The processing goes on. To find the '
-                'cause: canobsR::canobs_check_odm_gpu() (see the tutorial, section GPU).')
+                'cause: canobsR::canobs_check_odm_gpu() (reads the logs of this run and checks the computer).')
             log('!' * 100)
 
 
@@ -956,6 +1116,12 @@ def run_odm(runner, odm_path, datasets_dir, project, options, tmp_dir=None):
             sub = SUBSCENES_RE.search(line)
             if sub:
                 st['subscenes'] = int(sub.group(1))
+            if 'Falling back to CPU' in line:
+                # ODM tried OpenMVS on the GPU, it failed, and ODM goes on on the processor without other warning
+                log('!' * 100)
+                log(f'{project}: OpenMVS FAILED ON THE GPU; ODM computes the depth maps of this date on the processor '
+                    f'(3-10 x slower). Cause: canobsR::canobs_check_odm_gpu() (reads this log).')
+                log('!' * 100)
             if SKIPPED_RE.search(line):
                 st['skipped_subscenes'].append(SKIPPED_RE.search(line).group(1))
             if re.search(r'stages[\\/]openmvs\.py', line):
