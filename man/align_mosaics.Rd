@@ -8,6 +8,7 @@ align_mosaics(
   mosaics_dir,
   out_dir,
   mode = c("previous", "fixed", "nearest"),
+  method = c("local", "global"),
   reference = NULL,
   n_cores = "auto",
   ...
@@ -18,7 +19,10 @@ align_mosaics(
 
 \item{out_dir}{character. Folder of the aligned mosaics.}
 
-\item{mode}{character. \code{"previous"}, \code{"fixed"} or \code{"nearest"}.}
+\item{mode}{character. Reference of each mosaic: \code{"previous"}, \code{"fixed"} or \code{"nearest"} (see Description).}
+
+\item{method}{character. \code{"local"} (grid of tie points, mosaics warped) or \code{"global"} (one shift per mosaic, not
+resampled). See Description.}
 
 \item{reference}{character. \code{"fixed"}: reference raster; \code{"nearest"}: folder of dated reference rasters;
 \code{"previous"}: optional raster on which the first mosaic is aligned.}
@@ -28,25 +32,47 @@ free, limited by the memory (each process holds a copy of the matching band of t
 ha at 5 cm), at most 60 on Windows. The choice is printed for each mosaic.}
 
 \item{...}{Advanced options (an unknown name is an error): \code{ref_resolution} (0.5 m), \code{min_ref_coverage} (0.9),
-AROSICS parameters \code{grid_res} (200: distance between tie points, in pixels of the mosaic), \code{window_size} (200:
-matching window, pixels), \code{max_shift} (60 pixels), \code{max_iter} (100), \code{max_memory_gb} (memory AROSICS may
-use, for \code{n_cores = "auto"}; default 75 \% of the RAM), \code{min_points} (10: fewer valid tie points = failure), \code{resampling} ("cubic"); \code{overwrite}
+AROSICS parameters: \code{grid_res} (local only; 200: distance between tie points, in pixels of the mosaic),
+\code{window_size} (matching window, in pixels of the reference: 200 per tie point for \code{"local"}, 512 for the single
+window of \code{"global"}), \code{window_pos} (global only: \code{c(x, y)} centre of the matching window, in map units of the
+reference; default the centre of the overlap), \code{max_shift} (60 pixels), \code{max_iter} (100),
+\code{min_reliability} (global only; 50: reliability of the shift estimated by AROSICS, in \%, below which the mosaic
+fails), \code{max_memory_gb} (memory AROSICS may
+use, for \code{n_cores = "auto"}; default 75 \% of the RAM), \code{min_points} (local only; 10: fewer valid tie points =
+failure), \code{resampling} ("cubic"); \code{overwrite}
 (FALSE), \code{on_error} ("continue" or "stop"), \code{epochs} (names of the mosaics to align, default all),
 \code{share_by_chunk} (TRUE: one measure of the shifts per Time-SIFT chunk and reference, see Details), \code{plan}
 (\code{plan.csv} of \code{\link[=generate_mosaics]{generate_mosaics()}}; default: next to \code{mosaics_dir}), \code{max_candidates} (3).}
 }
 \value{
 Invisibly, the journal: a data.frame with one row per mosaic (\code{epoch}, \code{date}, \code{file}, \code{reference},
-\code{status}: "anchor", "done" or "failed", \code{n_points}, \code{shift_x_m}, \code{shift_y_m}, \code{shift_max_m}, \code{coverage_ha},
+\code{method}, \code{status}: "anchor", "done" or "failed", \code{n_points} (local), \code{reliability} (global, \%), \code{shift_x_m},
+\code{shift_y_m} (median shift for local), \code{shift_max_m}, \code{coverage_ha},
 \code{seconds}, \code{message}).
 }
 \description{
-Aligns each orthomosaic of \code{mosaics_dir} on a reference with AROSICS (local co-registration: shifts measured on a
-grid of tie points, then applied to the whole mosaic), and writes the aligned mosaics in \code{out_dir}, with the same
-file names. Mosaics are dated by the \code{YYYYMMDD} of their file name (as made by \code{\link[=generate_mosaics]{generate_mosaics()}}).
+Aligns each orthomosaic of \code{mosaics_dir} on a reference with \href{https://github.com/GFZ/arosics}{AROSICS}, and writes
+the aligned mosaics in \code{out_dir}, with the same file names. Mosaics are dated by the \code{YYYYMMDD} of their file name
+(as made by \code{\link[=generate_mosaics]{generate_mosaics()}}).
+
+Two choices: \strong{how} the mosaics are corrected (\code{method}) and \strong{on what} (\code{mode}).
+
+\code{method}:
+\itemize{
+\item \code{"local"} (default): shifts measured on a grid of tie points (every \code{grid_res} pixels), then the mosaic is warped
+so that each zone gets its own correction. Corrects deformations that vary across the site: tilt, a bowl shape,
+or parts of the area placed by GPS when the SfM of a chunk split. The mosaic is resampled. Needs texture over
+the whole site (at least \code{min_points} valid tie points).
+\item \code{"global"}: one X/Y shift for the whole mosaic, measured in a single matching window (\code{window_size} pixels of
+the reference, at \code{window_pos} or at the centre of the overlap). Only the position of the mosaic changes: it is
+not resampled and cannot be distorted. Enough when the mosaics are only offset (e.g. GPS of the drone); faster
+and more robust when the site has little texture, but leaves the deformations as they are.
+}
+
+Run again with the other \code{method}, the mosaics are aligned again; to compare both, give two \code{out_dir}.
 
 The reference is first aggregated to \code{ref_resolution} (0.5 m) and converted to grey (mean of the RGB bands; white
-background = no data): the result is practically the same as at 5 cm, many times faster. Three modes:
+background = no data): the result is practically the same as at 5 cm, many times faster. Three modes (\code{mode}):
 \itemize{
 \item \code{"previous"} (default): each mosaic is aligned on the \strong{last mosaic already aligned} before it in time that
 covers at least \code{min_ref_coverage} (90 \%) of the largest mosaic (partial flights are not used as references).
@@ -73,6 +99,8 @@ fails), and applied to the other mosaics of the chunk: as many measures as chunk
 \dontrun{
 # each date on the previous one
 align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned")
+# same, one global shift per mosaic (no warping)
+align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_global", method = "global")
 # all the dates on a lidar canopy model
 align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_lidar",
               mode = "fixed", reference = "D:/bouamir/lidar/chm_2022.tif")

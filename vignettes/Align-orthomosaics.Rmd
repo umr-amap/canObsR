@@ -18,15 +18,44 @@ mosaics that overlay to a few centimetres: `align_mosaics()` co-registers all th
 
 ## How it works
 
+Two choices: **how** each mosaic is corrected (`method`: local or global) and **on what** (`mode`: the reference,
+see the three modes below).
+
 For each mosaic (the *target*):
 
-1. a **reference** is chosen (see the three modes below), aggregated to 0.5 m and converted to grey (mean of the RGB
-   bands; the white background is ignored). At 5 cm the result is practically the same, many times slower;
-2. AROSICS measures the shift between the target and the reference on a **grid of tie points** (one every 200
-   pixels of the target, i.e. 10 m at 5 cm), by correlation of 200 x 200 pixel windows, and removes the unreliable
-   points;
-3. the shifts, interpolated between the points, are **applied to the whole target**, at its own resolution: the
-   aligned mosaic is written in `out_dir`, with the same file name.
+1. a **reference** is chosen (`mode`), aggregated to 0.5 m and converted to grey (mean of the RGB bands; the white
+   background is ignored). At 5 cm the result is practically the same, many times slower;
+2. AROSICS measures the shift between the target and the reference (`method`):
+   * `"local"` (default): on a **grid of tie points** (one every 200 pixels of the target, i.e. 10 m at 5 cm), by
+     correlation of 200 x 200 pixel windows, and removes the unreliable points;
+   * `"global"`: **one shift** for the whole mosaic, by correlation of a single 512 x 512 pixel window of the
+     reference (256 m at 0.5 m), at the centre of the overlap or at `window_pos`;
+3. the correction is applied to the whole target, at its own resolution, and the aligned mosaic is written in
+   `out_dir` with the same file name:
+   * `"local"`: the shifts, interpolated between the points, **warp** the target (resampled);
+   * `"global"`: the target is **moved** as a whole (its origin changes; the pixels are not resampled).
+
+## Local or global?
+
+| | `method = "local"` (default) | `method = "global"` |
+|---|---|---|
+| Corrects | a shift that varies across the site: tilt, bowl shape, parts of a chunk placed by GPS | one shift for the whole mosaic |
+| Mosaic | warped and resampled | moved only, pixels unchanged |
+| Needs | texture over the whole site (`min_points` reliable tie points) | texture in one window |
+| Speed | minutes per measure (many windows) | seconds |
+| Journal | `n_points`, median shift | `reliability` (%), shift |
+
+Between Time-SIFT chunks, or between drones, the difference is rarely a pure translation: the SfM of each chunk has
+its own small deformations, so `"local"` is the default. `"global"` is enough when the mosaics are only offset
+(GPS of the drone), when the site has too little texture for a grid of tie points, or to avoid any resampling.
+Both can be compared on the same series in two `out_dir`:
+
+```{r}
+align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned")                       # local
+align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_global", method = "global")
+```
+
+Run again in the same `out_dir` with the other method, the mosaics are aligned again.
 
 ## One transformation per chunk
 
@@ -113,13 +142,15 @@ Advanced options of `align_mosaics()` (see `?align_mosaics`), with the values us
 |---|---|---|
 | `ref_resolution` | 0.5 | resolution of the grey reference (m) |
 | `min_ref_coverage` | 0.9 | `"previous"`: minimum coverage of a reference, relative to the largest mosaic |
-| `grid_res` | 200 | distance between tie points, pixels of the mosaic |
-| `window_size` | 200 | size of the matching windows, pixels |
+| `grid_res` | 200 | local: distance between tie points, pixels of the mosaic |
+| `window_size` | 200 (local), 512 (global) | size of the matching windows, pixels of the reference |
+| `window_pos` | centre of the overlap | global: `c(x, y)` centre of the matching window, map units of the reference |
+| `min_reliability` | 50 | global: reliability of the shift (%) below which the mosaic fails |
 | `max_shift` | 60 | largest shift searched, pixels |
 | `max_iter` | 100 | iterations of the matching |
 | `n_cores` | `"auto"` | parallel processes: processors minus a few, limited by the memory (each process holds a copy of the mosaic band used for matching, ~2.5 GB for 300 ha at 5 cm); an argument of the function |
 | `max_memory_gb` | 75 % of the RAM | memory that AROSICS may use, for `n_cores = "auto"` |
-| `min_points` | 10 | fewer reliable tie points: failure |
+| `min_points` | 10 | local: fewer reliable tie points, failure |
 | `epochs` | all | names of the mosaics to align, e.g. `c("20220427", "20220511")` |
 | `share_by_chunk` | TRUE | one measure per chunk and reference (needs `plan.csv`) |
 | `plan` | found | `plan.csv` of `generate_mosaics()` |
