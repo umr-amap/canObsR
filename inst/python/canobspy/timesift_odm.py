@@ -541,7 +541,8 @@ def odm_command(runner, odm_path, datasets_dir, project, options):
     if runner == 'native':
         if not odm_path or not os.path.isfile(odm_path):
             raise FileNotFoundError(f'ODM launcher not found: {odm_path} (expected run.bat on Windows, run.sh on Linux)')
-        return [odm_path, '--project-path', datasets_dir, project] + options
+        launcher = ['bash', odm_path] if odm_path.endswith('.sh') else [odm_path]   # run.sh: even if not executable
+        return launcher + ['--project-path', datasets_dir, project] + options
     if runner == 'docker':
         image = odm_path or 'opendronemap/odm'
         cmd = ['docker', 'run', '-i', '--rm', '-v', f'{datasets_dir}:/datasets']
@@ -842,6 +843,18 @@ def odm_selftest(odm_path, timeout=180):
     crash: e.g. _ctypes.pyd of a Python 3.12 installed from python.org, added through the Windows registry).
     Returns {'ok', 'code', 'meaning', 'output', 'versions', 'foreign_paths', 'registry'}. Elsewhere: {'ok': None}.
     """
+    if odm_path and odm_path.endswith('.sh') and sys.platform.startswith('linux'):
+        # native Linux: run.sh activates ODM's venv and libraries; --version loads its Python modules
+        try:
+            r = subprocess.run(['bash', odm_path, '--version'], capture_output=True, text=True, encoding='utf-8',
+                               errors='replace', timeout=timeout, env=_odm_env(), stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return {'ok': False, 'code': None, 'meaning': str(e), 'output': ''}
+        out = (r.stdout + r.stderr).strip()
+        if r.returncode == 0:
+            return {'ok': True, 'code': 0, 'meaning': '', 'output': out,
+                    'versions': {'python': '', 'odm': out.splitlines()[-1] if out else ''}}
+        return {'ok': False, 'code': r.returncode, 'meaning': 'run.sh --version failed', 'output': out[-2000:]}
     if sys.platform != 'win32' or not odm_path or not odm_path.lower().endswith('.bat'):
         return {'ok': None}
     base = os.path.dirname(os.path.abspath(odm_path))

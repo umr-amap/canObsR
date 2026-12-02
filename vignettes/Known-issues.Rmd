@@ -115,8 +115,16 @@ and for ODM, and `canobs_sitrep()` notes when they are set. Other programs may s
 
 ## ODM on Linux
 
-Install ODM natively and give its `run.sh` to `canobs_setup(odm_path = "~/ODM/run.sh")`. canobsR also looks for
-it in `~/ODM`, `/opt/ODM` and `/code`. With docker (`odm_runner = "docker"`), canobsR runs the container with your
+`canobs_install_odm()` compiles ODM 3.6.2 in `~/ODM` (see the [installation guide](Installation-guide.html)).
+
+* **`You are not on Ubuntu 21.04`**: the script of ODM compiles only on Ubuntu 20.04, 21.04 and 24.04 (not 22.04).
+  Use docker on other distributions.
+* **Nothing happens in RStudio**: ODM needs the administrator password, which RStudio cannot ask.
+  `canobs_install_odm()` prints the command to run in a terminal.
+* **NVIDIA GPU not used**: ODM was compiled without the CUDA toolkit. Install it (`/usr/local/cuda`), then
+  `canobs_install_odm(reinstall = TRUE)`. Without it, the dense matching runs on the processor, 3-4 times slower.
+* **ODM compiled elsewhere**: `canobs_setup(odm_path = ".../run.sh")`. canobsR also looks for it in `~/ODM`,
+  `/opt/ODM` and `/code`. With docker (`odm_runner = "docker"`), canobsR runs the container with your
 user, so the files it writes are yours and not root's. It also gives the GPU to the container when the image tag
 contains `gpu`, which needs the NVIDIA Container Toolkit.
 

@@ -615,7 +615,9 @@ canobs_activate_metashape <- function(key = NULL, server = NULL) {
    } else {
       .say("info", "On Linux and macOS, ODM runs with docker: generate_mosaics(..., odm_runner = \"docker\")",
            if (nzchar(Sys.which("docker"))) " (docker is installed)" else " (install docker first: https://docs.docker.com/get-docker/)")
-      .say("info", "Native installation on Linux: canobsR::canobs_setup(odm_path = \"<ODM folder>/run.sh\")")
+      if (Sys.info()[["sysname"]] == "Linux")
+         .say("info", "Native installation on Linux (Ubuntu 20.04/21.04/24.04, 1-2 h): canobsR::canobs_install_odm(); ",
+              "already installed elsewhere: canobsR::canobs_setup(odm_path = \"<ODM folder>/run.sh\")")
    }
    invisible(list(status = "no_odm"))
 }
@@ -623,7 +625,27 @@ canobs_activate_metashape <- function(key = NULL, server = NULL) {
 # version, then (Windows) whether OpenMVS can use the NVIDIA GPU; renames ODM's dummy nvcuda.dll if needed
 .odm_report <- function(odm, py, envdir) {
    .say("ok", "ODM ", .odm_version(odm), ": ", odm)
-   if (!.is_windows()) return(invisible(NULL))
+   if (!.is_windows()) {
+      if (!grepl("\\.sh$", odm)) return(invisible(NULL))
+      t <- tryCatch(.canobs_python(c("-c", sprintf(paste0(
+              "import json; from canobspy.timesift_odm import odm_selftest; print(json.dumps(odm_selftest(r'%s')))"), odm)),
+              python = py, envdir = envdir, echo = FALSE), error = function(e) NULL)
+      t <- tryCatch(jsonlite::fromJSON(utils::tail(strsplit(t$stdout, "\n")[[1]], 1)), error = function(e) NULL)
+      if (isTRUE(t$ok)) .say("ok", "ODM starts (run.sh --version: ", t$versions$odm, ")")
+      else if (isFALSE(t$ok)) {
+         .say("ko", "ODM DOES NOT START (", .nz(t$meaning, ""), "): generate_mosaics(engine = \"odm\") will fail.")
+         if (nzchar(.nz(t$output, ""))) message("     ", paste(utils::tail(strsplit(t$output, "\n")[[1]], 5), collapse = "\n     "))
+         message("     If ODM was compiled by canobs_install_odm(): canobs_install_odm(reinstall = TRUE). Known problems: ",
+                 .doc_url("articles/Known-issues.html"))
+      }
+      gpu <- nzchar(Sys.which("nvidia-smi"))
+      cuda <- file.exists(file.path(dirname(odm), "SuperBuild", "install", "bin", "DensifyPointCloud")) &&
+         dir.exists("/usr/local/cuda")
+      if (gpu && !cuda)
+         .say("no", "NVIDIA GPU present, but ODM was compiled without the CUDA toolkit (/usr/local/cuda): the dense ",
+              "matching runs on the processor (3-4 x slower for this step)")
+      return(invisible(t))
+   }
    # does ODM start? (its own Python imports numpy, OpenCV and GDAL; a few seconds)
    t <- tryCatch(.canobs_python(c("-c", sprintf(paste0(
            "import json; from canobspy.timesift_odm import odm_selftest; print(json.dumps(odm_selftest(r'%s')))"), odm)),
@@ -738,26 +760,37 @@ canobs_activate_metashape <- function(key = NULL, server = NULL) {
    normalizePath(run, winslash = "/")
 }
 
-#' Install OpenDroneMap (Windows)
+#' Install OpenDroneMap
 #'
 #' @description
-#' Downloads the Windows installer of [OpenDroneMap](https://opendronemap.org) (ODM), the default photogrammetry
-#' engine of canobsR, installs it without administrator rights, records it in the configuration of canobsR and
-#' checks whether it can use the NVIDIA GPU (see [canobs_setup()]). On Linux and macOS, ODM runs with docker
-#' (`generate_mosaics(..., odm_runner = "docker")`): this function only says so.
+#' Installs [OpenDroneMap](https://opendronemap.org) (ODM), the default photogrammetry engine of canobsR, records it
+#' in the configuration of canobsR and checks that it starts.
 #'
-#' @param dir character. Installation folder (no spaces or accents). Default `C:/ODM`, the folder of the installer.
+#' * **Windows**: downloads the installer of ODM and installs it without administrator rights (a few minutes), then
+#'   checks whether ODM can use the NVIDIA GPU (see [canobs_setup()]).
+#' * **Linux** (Ubuntu 20.04, 21.04 or 24.04, as ODM supports): downloads the source of ODM and compiles it with its
+#'   script `configure.sh`, which installs system libraries with `sudo` (administrator password) and takes **1 to 2
+#'   hours**. From R in a terminal, the password is asked; in RStudio, where it cannot be, the function prints the
+#'   command to run in a terminal; run `canobs_install_odm()` again afterwards to record ODM. The dense matching
+#'   uses the NVIDIA GPU only if the CUDA toolkit was installed before (`/usr/local/cuda`); otherwise ODM computes
+#'   on the processor (3-4 times slower for this step). Other distributions: use docker
+#'   (`generate_mosaics(..., odm_runner = "docker")`).
+#' * **macOS**: ODM runs with docker; this function only says so.
+#'
+#' @param dir character. Installation folder (no spaces or accents). Default `C:/ODM` on Windows (the folder of the
+#'   installer), `~/ODM` on Linux.
 #' @param version character. Version of ODM. Default: the version used to test and set the defaults of canobsR.
 #'   `"latest"` for the latest release.
 #' @param reinstall logical. Installs even if ODM is already in `dir`.
-#' @return Invisibly, the path of `run.bat`.
+#' @return Invisibly, the path of `run.bat` (Windows) or `run.sh` (Linux), NULL if ODM is not installed yet.
 #' @export
 #' @examples
 #' \dontrun{
 #' canobsR::canobs_install_odm()
 #' }
-canobs_install_odm <- function(dir = "C:/ODM", version = .odm_tested, reinstall = FALSE) {
-   if (!.is_windows()) {
+canobs_install_odm <- function(dir = NULL, version = .odm_tested, reinstall = FALSE) {
+   linux <- Sys.info()[["sysname"]] == "Linux"
+   if (!.is_windows() && !linux) {
       .odm_missing_message()
       return(invisible(NULL))
    }
@@ -769,16 +802,76 @@ canobs_install_odm <- function(dir = "C:/ODM", version = .odm_tested, reinstall 
                       error = function(e) NULL)
       version <- if (is.null(rel)) .odm_tested else sub("^v", "", rel)
    }
-   run <- file.path(dir, "run.bat")
-   if (file.exists(run) && !reinstall) {
-      .say("ok", "ODM ", .odm_version(run), " already installed in ", dir, " (reinstall = TRUE to install it again)")
-   } else run <- .install_odm(dir, version)
+   if (is.null(dir)) dir <- if (linux) "~/ODM" else "C:/ODM"
+   if (linux) {
+      run <- .install_odm_linux(path.expand(dir), version, reinstall, cfg$log)
+      if (is.null(run)) return(invisible(NULL))
+   } else {
+      run <- file.path(dir, "run.bat")
+      if (file.exists(run) && !reinstall) {
+         .say("ok", "ODM ", .odm_version(run), " already installed in ", dir, " (reinstall = TRUE to install it again)")
+      } else run <- .install_odm(dir, version)
+   }
    run <- normalizePath(run, winslash = "/")
    .odm_report(run, cfg$python, cfg$envdir)
    cfg$odm_path <- run
    saveRDS(cfg, .canobs_config_file())
    .say("ok", "ODM recorded in the configuration of canobsR: generate_mosaics() will find it.")
    invisible(run)
+}
+
+# Linux: ODM compiled from its source with configure.sh (Ubuntu 20.04 / 21.04 / 24.04, sudo, 1-2 h).
+# Returns the path of run.sh, or NULL (with the command to run in a terminal) when it cannot be done from here.
+.install_odm_linux <- function(dir, version, reinstall, log) {
+   run <- file.path(dir, "run.sh")
+   built <- function() file.exists(run) && dir.exists(file.path(dir, "SuperBuild", "install", "bin")) &&
+      dir.exists(file.path(dir, "venv"))
+   if (built() && !reinstall) {
+      .say("ok", "ODM ", .odm_version(run), " already installed in ", dir, " (reinstall = TRUE to install it again)")
+      return(run)
+   }
+   os <- tryCatch(utils::read.table("/etc/os-release", sep = "=", col.names = c("k", "v"), quote = "\"",
+                                    stringsAsFactors = FALSE), error = function(e) NULL)
+   os <- if (is.null(os)) list() else stats::setNames(as.list(os$v), os$k)
+   if (!identical(os$ID, "ubuntu") || !isTRUE(os$VERSION_ID %in% c("20.04", "21.04", "24.04"))) {
+      .say("ko", "ODM compiles natively on Ubuntu 20.04, 21.04 or 24.04 only (this computer: ",
+           if (length(os$PRETTY_NAME)) os$PRETTY_NAME else "unknown", "). Use docker instead: ",
+           "https://docs.docker.com/engine/install/, then generate_mosaics(..., odm_runner = \"docker\").")
+      return(NULL)
+   }
+   if (!.ascii_no_space(dir)) stop("ODM does not work in a folder with spaces or accents: choose another dir.", call. = FALSE)
+   if (!nzchar(Sys.which("git"))) {
+      .say("ko", "git is needed to download ODM. In a terminal: sudo apt install -y git   then canobs_install_odm() again.")
+      return(NULL)
+   }
+   if (!file.exists(file.path(dir, "configure.sh"))) {
+      if (dir.exists(dir) && length(list.files(dir, all.files = TRUE, no.. = TRUE)))
+         stop(dir, " exists and is not ODM: choose another dir.", call. = FALSE)
+      .say("info", "download of the source of ODM ", version, " in ", dir, "...")
+      st <- system2("git", c("clone", "--quiet", "--depth", "1", "--branch", paste0("v", version),
+                             "https://github.com/OpenDroneMap/ODM", shQuote(dir)))
+      if (st != 0 || !file.exists(file.path(dir, "configure.sh")))
+         stop("Download of ODM failed (internet, proxy?): git clone https://github.com/OpenDroneMap/ODM", call. = FALSE)
+      writeLines(c("ODM downloaded by canobsR::canobs_install_odm()", format(Sys.time())),
+                 file.path(dir, ".canobsR_installed"))
+   }
+   cmd <- paste0("cd ", shQuote(dir), " && bash configure.sh ", if (reinstall) "reinstall" else "install")
+   sudo_free <- identical(suppressWarnings(system2("sudo", c("-n", "true"), stdout = FALSE, stderr = FALSE)), 0L)
+   terminal <- isatty(stdin()) && !nzchar(Sys.getenv("RSTUDIO"))
+   if (!sudo_free && !terminal) {
+      .say("info", "ODM installs system libraries with sudo (administrator password), which cannot be asked from ",
+           "here. In a terminal, run (1 to 2 hours):\n       ", cmd,
+           "\n     then, in R: canobsR::canobs_install_odm()   (records ODM)")
+      return(NULL)
+   }
+   .say("info", "compilation of ODM ", version, " in ", dir, ": 1 to 2 hours; sudo asks for your password. ",
+        "Log: ", log)
+   st <- system(paste0("bash -c ", shQuote(paste0("set -o pipefail; ", cmd, " 2>&1 | tee -a ", shQuote(log)))))
+   if (!built())
+      stop("The compilation of ODM failed (exit status ", st, "): see the end of ", log,
+           ". To try again: canobs_install_odm(reinstall = TRUE).", call. = FALSE)
+   .say("ok", "ODM ", .odm_version(run), " compiled in ", dir)
+   run
 }
 
 #' Diagnosis of the installation of canobsR
@@ -885,7 +978,8 @@ canobs_uninstall <- function(ask = interactive(), odm = TRUE) {
    if (!is.null(cfg$envdir)) message("  * Python environment: ", cfg$envdir)
    if (own_conda) message("  * Miniforge (installed by canobsR): ", conda_root)
    odm_dir <- if (!is.null(cfg$odm_path)) dirname(cfg$odm_path) else NULL
-   odm_unins <- if (!is.null(odm_dir) && .is_windows()) list.files(odm_dir, "^unins[0-9]+\\.exe$", full.names = TRUE) else character(0)
+   odm_unins <- if (!is.null(odm_dir) && .is_windows()) list.files(odm_dir, "^unins[0-9]+\\.exe$", full.names = TRUE) else
+      if (!is.null(odm_dir) && file.exists(file.path(odm_dir, ".canobsR_installed"))) odm_dir else character(0)
    if (odm && length(odm_unins)) message("  * OpenDroneMap: ", odm_dir)
    message("  * configuration and logs: ", .canobs_config_dir())
 
@@ -910,7 +1004,9 @@ canobs_uninstall <- function(ask = interactive(), odm = TRUE) {
    }
    # 3. ODM (Windows installer of canobs_install_odm(): its uninstaller)
    if (odm && length(odm_unins) && yes(paste0("Uninstall OpenDroneMap (", odm_dir, ")?"))) {
-      try(system2(odm_unins[1], c("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"), wait = TRUE), silent = TRUE)
+      if (.is_windows()) try(system2(odm_unins[1], c("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"), wait = TRUE),
+                             silent = TRUE)
+      else unlink(odm_dir, recursive = TRUE)        # Linux: the folder compiled by canobs_install_odm()
       done[["odm"]] <- !file.exists(cfg$odm_path)
       .say(if (done[["odm"]]) "ok" else "ko", "OpenDroneMap ", if (done[["odm"]]) "uninstalled" else
          paste0("not uninstalled: Windows Settings > Apps, or ", odm_unins[1]))

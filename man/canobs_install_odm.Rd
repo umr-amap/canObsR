@@ -2,12 +2,13 @@
 % Please edit documentation in R/setup.R
 \name{canobs_install_odm}
 \alias{canobs_install_odm}
-\title{Install OpenDroneMap (Windows)}
+\title{Install OpenDroneMap}
 \usage{
-canobs_install_odm(dir = "C:/ODM", version = .odm_tested, reinstall = FALSE)
+canobs_install_odm(dir = NULL, version = .odm_tested, reinstall = FALSE)
 }
 \arguments{
-\item{dir}{character. Installation folder (no spaces or accents). Default \verb{C:/ODM}, the folder of the installer.}
+\item{dir}{character. Installation folder (no spaces or accents). Default \verb{C:/ODM} on Windows (the folder of the
+installer), \verb{~/ODM} on Linux.}
 
 \item{version}{character. Version of ODM. Default: the version used to test and set the defaults of canobsR.
 \code{"latest"} for the latest release.}
@@ -15,13 +16,23 @@ canobs_install_odm(dir = "C:/ODM", version = .odm_tested, reinstall = FALSE)
 \item{reinstall}{logical. Installs even if ODM is already in \code{dir}.}
 }
 \value{
-Invisibly, the path of \code{run.bat}.
+Invisibly, the path of \code{run.bat} (Windows) or \code{run.sh} (Linux), NULL if ODM is not installed yet.
 }
 \description{
-Downloads the Windows installer of \href{https://opendronemap.org}{OpenDroneMap} (ODM), the default photogrammetry
-engine of canobsR, installs it without administrator rights, records it in the configuration of canobsR and
-checks whether it can use the NVIDIA GPU (see \code{\link[=canobs_setup]{canobs_setup()}}). On Linux and macOS, ODM runs with docker
-(\code{generate_mosaics(..., odm_runner = "docker")}): this function only says so.
+Installs \href{https://opendronemap.org}{OpenDroneMap} (ODM), the default photogrammetry engine of canobsR, records it
+in the configuration of canobsR and checks that it starts.
+\itemize{
+\item \strong{Windows}: downloads the installer of ODM and installs it without administrator rights (a few minutes), then
+checks whether ODM can use the NVIDIA GPU (see \code{\link[=canobs_setup]{canobs_setup()}}).
+\item \strong{Linux} (Ubuntu 20.04, 21.04 or 24.04, as ODM supports): downloads the source of ODM and compiles it with its
+script \code{configure.sh}, which installs system libraries with \code{sudo} (administrator password) and takes \strong{1 to 2
+hours}. From R in a terminal, the password is asked; in RStudio, where it cannot be, the function prints the
+command to run in a terminal; run \code{canobs_install_odm()} again afterwards to record ODM. The dense matching
+uses the NVIDIA GPU only if the CUDA toolkit was installed before (\verb{/usr/local/cuda}); otherwise ODM computes
+on the processor (3-4 times slower for this step). Other distributions: use docker
+(\code{generate_mosaics(..., odm_runner = "docker")}).
+\item \strong{macOS}: ODM runs with docker; this function only says so.
+}
 }
 \examples{
 \dontrun{

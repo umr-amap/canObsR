@@ -140,8 +140,20 @@ What `canobs_setup()` does, and does not do:
   records it in the configuration and checks the GPU. To install it by hand: `ODM_Setup_x.y.z.exe` from
   <https://github.com/OpenDroneMap/ODM/releases>, then `canobs_setup()` again (or
   `canobs_setup(odm_path = "D:/ODM/run.bat")` if it is not in `C:/ODM`).
-* **Linux / macOS**: ODM runs with [docker](https://docs.docker.com/get-docker/)
-  (`generate_mosaics(..., odm_runner = "docker")`), or natively on Linux (`odm_path = ".../run.sh"`).
+* **Linux** (Ubuntu 24.04, 21.04 or 20.04, the versions ODM supports): ODM is compiled on the computer, in
+  `~/ODM`:
+
+  ```{r}
+  canobsR::canobs_install_odm()
+  ```
+
+  It downloads the source of ODM 3.6.2 and runs its script `configure.sh`, which installs system libraries with
+  `sudo` (your administrator password) and compiles ODM: **1 to 2 hours**, about 15 GB. In RStudio, where the
+  password cannot be asked, it prints the command to run in a terminal
+  (`cd ~/ODM && bash configure.sh install`); run `canobs_install_odm()` again afterwards to record ODM. The dense
+  matching uses the NVIDIA GPU only if the CUDA toolkit was installed before; otherwise it runs on the processor.
+  ODM already compiled elsewhere: `canobs_setup(odm_path = ".../run.sh")`. Other distributions, and macOS: ODM
+  runs with [docker](https://docs.docker.com/get-docker/) (`generate_mosaics(..., odm_runner = "docker")`).
 
 **NVIDIA GPU (Windows)**: the Windows installer of ODM contains a dummy `nvcuda.dll` that hides the NVIDIA driver,
 so ODM silently computes on the processor (3 to 4 times slower). `canobs_setup()` and `generate_mosaics()` detect
