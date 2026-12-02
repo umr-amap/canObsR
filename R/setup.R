@@ -843,12 +843,16 @@ canobs_install_odm <- function(dir = NULL, version = .odm_tested, reinstall = FA
 # Returns the path of run.sh, or NULL (with the command to run in a terminal) when it cannot be done from here.
 .install_odm_linux <- function(dir, version, reinstall, log) {
    run <- file.path(dir, "run.sh")
-   built <- function() file.exists(run) && dir.exists(file.path(dir, "SuperBuild", "install", "bin")) &&
-      dir.exists(file.path(dir, "venv"))
+   # finished: the last program of the SuperBuild (OpenMVS) and the Python modules, installed after it
+   built <- function() file.exists(run) &&
+      length(Sys.glob(file.path(dir, "SuperBuild", "install", "bin", "DensifyPointCloud*"))) > 0 &&
+      length(Sys.glob(file.path(dir, "venv", "lib", "python3*", "site-packages", "vmem*"))) > 0
    if (built() && !reinstall) {
       .say("ok", "ODM ", .odm_version(run), " already installed in ", dir, " (reinstall = TRUE to install it again)")
       return(run)
    }
+   if (file.exists(file.path(dir, "configure.sh")) && dir.exists(file.path(dir, "SuperBuild", "build")))
+      .say("info", "the compilation of ODM in ", dir, " is not finished: it is resumed (what is compiled is kept)")
    ub <- .ubuntu_base()
    if (is.na(ub$version)) {
       .say("ko", "ODM compiles natively on Ubuntu 20.04, 21.04 or 24.04, and on the systems built on them (Linux Mint ",
