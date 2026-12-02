@@ -52,7 +52,7 @@ guide](https://ppierre22.github.io/canObsR/articles/Installation-guide.html).
 
 **Test data**: 3 flights over the same forest (133 images), on
 [Zenodo](https://zenodo.org/records/14748367) ([download
-canObsR_data.zip](https://zenodo.org/records/14748367/files/canObsR_data.zip?download=1));
+canObsR_data.zip](https://zenodo.org/records/14748367/files/canObsR_data.zip?download=1&preview=1));
 the flight folders are in `canObsR_data/1_my_drone_data`. Run the steps
 below on it to check that everything works.
 
