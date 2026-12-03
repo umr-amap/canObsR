@@ -1384,6 +1384,7 @@ def make_epoch_project(workdir, epoch, images, gains=None):
     def ignore(folder, names):
         return [n for n in names if os.path.join(folder, n) in heavy or n.endswith('.bak')]
 
+    _set_step(epoch, stage='canobsR', step='copy of the block, colours')   # step table: not an ODM stage
     shutil.copytree(block, dst, ignore=ignore)
     # ODM considers that feature detection and matching are done if these folders exist (opendm/osfm.py,
     # is_feature_matching_done). Their content is not used after the SfM: empty folders are enough, otherwise
@@ -1410,6 +1411,8 @@ def make_epoch_project(workdir, epoch, images, gains=None):
     how = _apply_gains(jobs)
     if jobs:
         log(f'Epoch {epoch}: colour correction of {len(jobs)} images ({how}, {time.time() - t_g:.0f} s)')
+    STEPS.pop(epoch, None)
+    _publish_steps()
 
     osfm = os.path.join(dst, 'opensfm')
     # tracks first: the 3D points kept are the ones seen in at least 2 images of the epoch (OpenSfM
