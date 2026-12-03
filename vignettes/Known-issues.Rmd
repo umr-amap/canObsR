@@ -141,8 +141,23 @@ and for ODM, and `canobs_sitrep()` notes when they are set. Other programs may s
   distributions (Linux Mint 21 is built on Ubuntu 22.04, for example).
 * **Nothing happens in RStudio**: ODM needs the administrator password, which RStudio cannot ask.
   `canobs_install_odm()` prints the command to run in a terminal.
-* **NVIDIA GPU not used**: ODM was compiled without the CUDA toolkit. Install it (`/usr/local/cuda`), then
-  `canobs_install_odm(reinstall = TRUE)`. Without it, the dense matching runs on the processor, 3-4 times slower.
+* **NVIDIA GPU not used**: ODM was compiled without the CUDA toolkit; the dense matching then runs on the
+  processor (each date about 4 times slower). `canobs_sitrep()` says whether OpenMVS was compiled with CUDA. To
+  use the GPU, on Ubuntu 24.04 or a system built on it (Linux Mint 22), with the NVIDIA driver working
+  (`nvidia-smi` answers; restart after an update of the driver), install CUDA 12.9, the version of the GPU image of
+  ODM 3.6.2. Install only the toolkit (`cuda-toolkit-12-9`), not the package `cuda`, which would replace the
+  driver:
+
+  ```
+  wget https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
+  sudo dpkg -i cuda-keyring_1.1-1_all.deb
+  sudo apt-get update
+  sudo apt-get install -y cuda-toolkit-12-9
+  /usr/local/cuda/bin/nvcc --version
+  ```
+
+  Then compile ODM again, from R started in a terminal (the administrator password is asked):
+  `canobsR::canobs_install_odm(reinstall = TRUE)`. It finds CUDA in `/usr/local/cuda` by itself.
 * **ODM compiled elsewhere**: `canobs_setup(odm_path = ".../run.sh")`. canobsR also looks for it in `~/ODM`,
   `/opt/ODM` and `/code`. With docker (`odm_runner = "docker"`), canobsR runs the container with your
 user, so the files it writes are yours and not root's. It also gives the GPU to the container when the image tag

@@ -643,11 +643,15 @@ canobs_activate_metashape <- function(key = NULL, server = NULL) {
                  .doc_url("articles/Known-issues.html"))
       }
       gpu <- nzchar(Sys.which("nvidia-smi"))
-      cuda <- file.exists(file.path(dirname(odm), "SuperBuild", "install", "bin", "DensifyPointCloud")) &&
-         dir.exists("/usr/local/cuda")
-      if (gpu && !cuda)
-         .say("no", "NVIDIA GPU present, but ODM was compiled without the CUDA toolkit (/usr/local/cuda): the dense ",
-              "matching runs on the processor (3-4 x slower for this step)")
+      dpc <- file.path(dirname(odm), "SuperBuild", "install", "bin", "DensifyPointCloud")
+      # OpenMVS compiled with CUDA: DensifyPointCloud is linked to the CUDA libraries
+      ldd <- if (file.exists(dpc) && nzchar(Sys.which("ldd")))
+         tryCatch(suppressWarnings(system2("ldd", dpc, stdout = TRUE, stderr = TRUE)), error = function(e) character()) else character()
+      cuda <- any(grepl("libcuda|libcudart", ldd))
+      if (gpu && length(ldd) && !cuda)
+         .say("no", "NVIDIA GPU present, but ODM was compiled without CUDA: the dense matching runs on the processor ",
+              "(about 4 x slower per date). Install the CUDA toolkit, then canobs_install_odm(reinstall = TRUE).")
+      else if (cuda) .say("ok", "OpenMVS of ODM compiled with CUDA (dense matching on the NVIDIA GPU)")
       return(invisible(t))
    }
    # does ODM start? (its own Python imports numpy, OpenCV and GDAL; a few seconds)
@@ -908,6 +912,15 @@ canobs_install_odm <- function(dir = NULL, version = .odm_tested, reinstall = FA
       .say("info", ub$name, " is built on Ubuntu ", ub$version, ": ODM is compiled as for Ubuntu ", ub$version, ".")
    }
    .odm_source_fixes(dir)
+   # CUDA toolkit: OpenMVS is compiled with CUDA (dense matching on the NVIDIA GPU) only if nvcc is found
+   if (file.exists("/usr/local/cuda/bin/nvcc")) {
+      shim <- if (nzchar(shim)) sub("^PATH=(\\S+):", "PATH=\\1:/usr/local/cuda/bin:", shim) else "PATH=/usr/local/cuda/bin:$PATH "
+      .say("info", "CUDA toolkit found (/usr/local/cuda): OpenMVS is compiled for the NVIDIA GPU")
+   } else if (nzchar(Sys.which("nvidia-smi"))) {
+      .say("no", "NVIDIA GPU but no CUDA toolkit (/usr/local/cuda): ODM will compute the depth maps on the processor ",
+           "(about 4 x slower per date). To use the GPU, install the CUDA toolkit first (see Known issues), then ",
+           "canobs_install_odm(reinstall = TRUE).")
+   }
    cmd <- paste0("cd ", shQuote(dir), " && ", shim, "bash configure.sh ", if (reinstall) "reinstall" else "install")
    sudo_free <- identical(suppressWarnings(system2("sudo", c("-n", "true"), stdout = FALSE, stderr = FALSE)), 0L)
    terminal <- isatty(stdin()) && !nzchar(Sys.getenv("RSTUDIO"))
