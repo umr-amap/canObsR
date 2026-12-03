@@ -11,9 +11,27 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = FALSE)
 ```
 
-canobsR is installed in two commands: one installs the R package, the other (`canobs_setup()`) installs
-everything canobsR needs outside R. This page explains both, what they print, and what to do if something goes
-wrong. It is the same on Windows, macOS and Linux, and **no administrator rights are needed**.
+canobsR is installed in a few commands typed in R (RStudio or not): one installs the R package, `canobs_setup()`
+installs everything canobsR needs outside R, and `canobs_install_odm()` installs the photogrammetry engine. This
+page explains them, what they print, and what to do if something goes wrong.
+
+**Windows or Linux: what differs.** Everything is done in R, in RStudio, the same way on both systems, and the
+functions of canobsR are the same. Only two steps differ on Linux, because they install system software and need
+the administrator password (`sudo`), which is typed in a **terminal**, not in the R console:
+
+| | Windows | Linux (Ubuntu 24.04 / Linux Mint 22...) |
+|---|---|---|
+| R and RStudio | installers | packages of the distribution, or of CRAN |
+| system libraries for the R packages sf and terra | none (compiled packages) | once, in a terminal: see 1. |
+| `canobs_setup()` (Python environment) | in R, no administrator rights | same |
+| `canobs_install_odm()` (ODM) | in R: installer, a few minutes, no administrator rights | in R; ODM is compiled (1-2 h) and asks the administrator password in a terminal: in RStudio, it opens its **Terminal tab** by itself |
+| NVIDIA GPU | driver only | driver and CUDA toolkit, before ODM: see [Known issues](Known-issues.html#odm-on-linux) |
+| processing (`check_flights()` ... `aggregate_mosaics()`) | in R | same |
+
+RStudio has a terminal next to its console (tab *Terminal*, or *Tools > Terminal > New Terminal*): no need to
+leave RStudio. Commands for the terminal are shown here in blocks without R code (`sudo apt ...`); the prompt of a
+terminal ends with `$`, that of R with `>`: R commands typed in a terminal, or terminal commands typed in R, give
+errors.
 
 ## What is installed, and why
 
@@ -37,7 +55,22 @@ Disk space: about 3 GB for the conda environment (plus ~0.5 GB for Miniforge if 
 ## 1. Install R (and RStudio)
 
 R 4.0 or later ([CRAN](https://cran.r-project.org/)); RStudio is recommended but not required.
-Rtools is **not** needed: canobsR contains no code to compile.
+Rtools is **not** needed on Windows: canobsR contains no code to compile.
+
+**Linux**: R packages are compiled on the computer, and some (sf, terra, used by canobsR) need system libraries.
+Once, in a terminal (Ubuntu, Linux Mint; the administrator password is asked):
+
+```
+sudo apt-get install -y r-base r-base-dev build-essential libcurl4-openssl-dev libssl-dev libxml2-dev \
+   libfontconfig1-dev libgdal-dev libgeos-dev libproj-dev libudunits2-dev libsqlite3-dev
+```
+
+(`r-base r-base-dev` can be left out if R is already installed.) To install the R packages faster (compiled by
+Posit for Ubuntu instead of compiled on the computer), before step 2, in R:
+
+```{r}
+options(repos = c(CRAN = "https://packagemanager.posit.co/cran/__linux__/noble/latest"))   # Ubuntu 24.04, Mint 22
+```
 
 ## 2. Install the R package
 
@@ -45,9 +78,6 @@ Rtools is **not** needed: canobsR contains no code to compile.
 install.packages("remotes")
 remotes::install_github("PPierre22/canObsR@v1-restructure")
 ```
-
-> During the development of version 1.0, use the development branch instead:
-> `remotes::install_github("PPierre22/canobsR@v1-restructure")`
 
 ## 3. Install the Python environment: `canobs_setup()`
 
@@ -151,10 +181,12 @@ If ODM is already installed, it says so and records it.
   ```
 
   It downloads the source of ODM 3.6.2 and runs its script `configure.sh`, which installs system libraries with
-  `sudo` (your administrator password) and compiles ODM: **1 to 2 hours**, about 15 GB. In RStudio, where the
-  password cannot be asked, it prints the command to run in a terminal
-  (`cd ~/ODM && bash configure.sh install`); run `canobs_install_odm()` again afterwards to record ODM. The dense
-  matching uses the NVIDIA GPU only if the CUDA toolkit was installed before; otherwise it runs on the processor.
+  `sudo` (your administrator password) and compiles ODM: **1 to 2 hours** (about 20 min on a recent laptop), about
+  15 GB. In **RStudio**, the compilation starts in its *Terminal* tab, where the password is asked (nothing is shown
+  while typing); R stays free meanwhile. When the Terminal shows `=== finished`, run `canobs_install_odm()` again: it
+  checks and records ODM. From R started in a terminal (`R`), everything happens in that terminal. The dense
+  matching uses the NVIDIA GPU only if the CUDA toolkit was installed **before** (see [Known
+  issues](Known-issues.html#odm-on-linux)); otherwise it runs on the processor, about 4 times slower per date.
   ODM already compiled elsewhere: `canobs_setup(odm_path = ".../run.sh")`. Other distributions, and macOS: ODM
   runs with [docker](https://docs.docker.com/get-docker/) (`generate_mosaics(..., odm_runner = "docker")`).
 

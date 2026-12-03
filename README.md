@@ -46,6 +46,11 @@ canobsR::canobs_install_odm()   # OpenDroneMap, the photogrammetry engine (Windo
 canobsR::canobs_sitrep()        # checks the whole installation, at any time
 ```
 
+Everything is typed in R (RStudio), on Windows as on Linux. On
+**Linux**, two steps need the administrator password, typed in a
+terminal (RStudio has one, tab *Terminal*): the system libraries of the
+R packages, once, before these commands, and the compilation of ODM,
+which `canobs_install_odm()` starts in that terminal by itself.
 Optionally, `canobs_install_metashape()` for Metashape. Details:
 [installation
 guide](https://ppierre22.github.io/canObsR/articles/Installation-guide.html).

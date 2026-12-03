@@ -925,8 +925,23 @@ canobs_install_odm <- function(dir = NULL, version = .odm_tested, reinstall = FA
    sudo_free <- identical(suppressWarnings(system2("sudo", c("-n", "true"), stdout = FALSE, stderr = FALSE)), 0L)
    terminal <- isatty(stdin()) && !nzchar(Sys.getenv("RSTUDIO"))
    if (!sudo_free && !terminal) {
+      # RStudio: its Terminal tab can ask the password; the compilation runs there, R stays free
+      in_rstudio <- nzchar(Sys.getenv("RSTUDIO")) && requireNamespace("rstudioapi", quietly = TRUE) &&
+         isTRUE(tryCatch(rstudioapi::isAvailable(), error = function(e) FALSE))
+      if (in_rstudio) {
+         id <- tryCatch(rstudioapi::terminalExecute(paste0(cmd, " 2>&1 | tee -a ", shQuote(log),
+                                                           "; echo; echo '=== finished: run canobsR::canobs_install_odm() again in R'"),
+                                                    show = TRUE), error = function(e) NULL)
+         if (!is.null(id)) {
+            .say("info", "the compilation of ODM runs in the Terminal tab of RStudio (next to the Console): type your ",
+                 "administrator password there when it is asked (nothing is shown while typing). It takes 1 to 2 ",
+                 "hours; R stays free meanwhile. When the Terminal shows '=== finished', run ",
+                 "canobsR::canobs_install_odm() again: it checks and records ODM.")
+            return(NULL)
+         }
+      }
       .say("info", "ODM installs system libraries with sudo (administrator password), which cannot be asked from ",
-           "here. In a terminal, run (1 to 2 hours):\n       ", cmd,
+           "here. In a terminal (in RStudio: Tools > Terminal > New Terminal), run (1 to 2 hours):\n       ", cmd,
            "\n     then, in R: canobsR::canobs_install_odm()   (records ODM)")
       return(NULL)
    }
