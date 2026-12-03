@@ -16,7 +16,7 @@
    cpu_ref = 1.72, sfm_rate = 0.0209 + 0.0278 + 0.0015 + 0.0344, rec_min = 405, rec_n = 5115, rec_exp = 1.21,
    sfm_exp = 0.85, date_exp = 0.75,
    date = list(`2` = c(fixed = 12, per_img = 0.33, tiled = 0.19), `4` = c(fixed = 5, per_img = 0.12, tiled = 0.05)),
-   colour = 0.018, copy = 0.0045, no_gpu = 1.8, par_exp = 0.33,
+   colour = 0.018, copy = 0.0045, no_gpu = 4.0, par_exp = 0.33,
    ram_base = 3, ram_img = 0.27, sfm_ram_base = 8, sfm_ram_img = 0.0065, detect_thread = 1.4,
    disk_stage = 0.010, disk_block = 0.044, disk_epoch = 0.23, disk_dmap = 0.11,
    low = 0.75, high = 1.4)
@@ -40,7 +40,9 @@
    cf <- p$date[[d]]
    t_date <- (cf[["fixed"]] + n * (cf[["per_img"]] + cf[["tiled"]] * tiled)) * f^p$date_exp *
       (if (gpu) 1 else p$no_gpu) + p$colour * n * f
-   dates <- sum(t_date) / k^p$par_exp
+   # dates in parallel: faster with a GPU (one date on the GPU while another uses the processors); without GPU,
+   # they share the same processors (Linux laptop, 16 processors, 02/12/2026: 3 dates in 100 min, 2 at a time)
+   dates <- sum(t_date) / (if (gpu) k^p$par_exp else 1)
    copy <- if (staged) p$copy * N else 0
    total <- sfm + dates + copy
    big <- 1 + 0.25 * max(0, log2(N / p$rec_n))                        # beyond the largest block measured
@@ -177,7 +179,7 @@ suggest_settings <- function(flights_dir, out_dir = NULL, stage_dir = NULL, qual
       "(same depth maps, slower, counted in the estimate)",
       if (!is.null(m$commit_limit_gb)) paste0("; Windows virtual memory (RAM + page file): ", round(m$commit_limit_gb),
          " GB: a larger page file on a disk with space may avoid it (ask the administrator)")))
-   if (!length(m$gpus)) notes <- c(notes, "no NVIDIA GPU: the dense matching runs on the processors (2-3 x slower)")
+   if (!length(m$gpus)) notes <- c(notes, "no NVIDIA GPU: the dense matching runs on the processors (each date about 4 x slower)")
    if (nzchar(.nz(m$power_warning, ""))) notes <- c(notes, m$power_warning)
    if (nzchar(.nz(m$power_plan_note, ""))) notes <- c(notes, m$power_plan_note)
    if (remote) notes <- c(notes, paste0(flights_dir, " is on a network drive: give generate_mosaics() a local ",

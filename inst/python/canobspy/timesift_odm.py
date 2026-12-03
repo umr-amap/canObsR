@@ -964,6 +964,28 @@ def _start_diagnosis(odm_path, code):
 AFTER_DENSE_STAGES = ('odm_filterpoints', 'odm_meshing', 'mvs_texturing', 'odm_georeferencing', 'odm_dem',
                       'odm_orthophoto')
 SKIPPED_PARTS = {}   # epoch -> {'skipped': parts of the area not reconstructed, 'parts': parts} (report of the chunk)
+STEPS = {}           # ODM project running -> [stage, step], for the monitor (dates processed in parallel)
+
+
+def _set_step(project, stage=None, step=None):
+    """Stage and program of each ODM run in progress; the monitor records them all (one per date in parallel)."""
+    cur = STEPS.setdefault(project, ['', ''])
+    if stage is not None:
+        cur[0] = stage
+    if step is not None:
+        cur[1] = step
+    _publish_steps()
+
+
+def _publish_steps():
+    runs = sorted(STEPS.items())
+    if len(runs) <= 1:
+        MONITOR_STATE['stage'], MONITOR_STATE['step'] = runs[0][1] if runs else ('', '')
+    else:                                     # e.g. stage 'openmvs | odm_meshing', step 'DensifyPointCloud | '
+        MONITOR_STATE['stage'] = ' | '.join(v[0] for _, v in runs)
+        MONITOR_STATE['step'] = ' | '.join(v[1] for _, v in runs)
+
+
 RUN_STATE = {}       # per ODM project, set by run_odm(): {'densify_failed': the dense matching failed, 'gpu_idle': ...}
 PARALLEL_EPOCHS = 1  # epochs processed at the same time (their lines are prefixed with the epoch)
 
@@ -1099,10 +1121,10 @@ def run_odm(runner, odm_path, datasets_dir, project, options, tmp_dir=None):
             m = STAGE_RE.search(line)
             r = RUNNING_RE.search(line)
             if r:                                   # program run by ODM (opensfm match_features, DensifyPointCloud...)
-                MONITOR_STATE['step'] = (r.group(1) + (' ' + r.group(2) if r.group(2) else ''))[:40]
+                _set_step(project, step=(r.group(1) + (' ' + r.group(2) if r.group(2) else ''))[:40])
             if m:
-                MONITOR_STATE['stage'], MONITOR_STATE['step'] = (m.group(2), '') if m.group(1) == 'Running' else (MONITOR_STATE['stage'], MONITOR_STATE['step'])
                 if m.group(1) == 'Running':
+                    _set_step(project, stage=m.group(2), step='')
                     started[m.group(2)] = time.time()
                     st['stage'] = m.group(2)
                 elif m.group(2) in started:
@@ -1128,6 +1150,8 @@ def run_odm(runner, odm_path, datasets_dir, project, options, tmp_dir=None):
                 st['densify_failed'] = True
         code = proc.wait()
         stop.set()
+        STEPS.pop(project, None)              # this run is over: the monitor no longer shows its stage
+        _publish_steps()
         if code != 0:
             # stage that failed (the warning 'OpenMVS ran out of memory, we're going to turn on tiling' is not a
             # failure: ODM goes on by parts)
@@ -2446,6 +2470,8 @@ def _timesift_odm_process(pathDIR,
             report['epochs'][epoch].update(missing_parts=SKIPPED_PARTS[epoch]['skipped'],
                                            parts=SKIPPED_PARTS[epoch]['parts'])
         running.discard(epoch)
+        if n_par > 1:
+            MONITOR_STATE['epoch'] = '+'.join(sorted(running))
         return out
 
     # every epoch is tried, even if another one fails: the mosaics made are kept, the error is raised at the end

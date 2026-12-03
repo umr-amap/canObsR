@@ -133,9 +133,13 @@ def summarize(path, min_seconds=30):
                     'gpu_mean': round(sum(gu) / len(gu)) if gu else None,
                     'gpu_mem_max_mb': round(max(gm)) if gm else None,
                     'disk_free_min_gb': min(num(r.get('disk_free_gb') for r in g), default=None)})
-    print(f'{"epoch":<22}{"stage":<20}{"step":<24}{"min":>7}{"CPU%":>7}{"p95":>6}{"RAM GB":>8}{"GPU%":>6}{"GPU MB":>8}')
+    # dates in parallel: 'epoch' is '20220427+20220511', stage and step one per date in the same order ('a | b')
+    we = max([5] + [len(o['epoch']) for o in out]) + 1
+    ws = min(40, max([5] + [len(o['stage']) for o in out])) + 1
+    wt = min(44, max([4] + [len(o['step']) for o in out])) + 1
+    print(f'{"epoch":<{we}}{"stage":<{ws}}{"step":<{wt}}{"min":>7}{"CPU%":>7}{"p95":>6}{"RAM GB":>8}{"GPU%":>6}{"GPU MB":>8}')
     for o in out:
-        print(f'{o["epoch"][:21]:<22}{o["stage"][:19]:<20}{o["step"][:23]:<24}{o["minutes"]:>7}'
+        print(f'{o["epoch"]:<{we}}{o["stage"][:ws - 1]:<{ws}}{o["step"][:wt - 1]:<{wt}}{o["minutes"]:>7}'
               f'{o["cpu_mean"] if o["cpu_mean"] is not None else "":>7}{o["cpu_p95"] if o["cpu_p95"] is not None else "":>6}'
               f'{o["ram_max_gb"] if o["ram_max_gb"] is not None else "":>8}'
               f'{o["gpu_mean"] if o["gpu_mean"] is not None else "":>6}{o["gpu_mem_max_mb"] if o["gpu_mem_max_mb"] is not None else "":>8}')
