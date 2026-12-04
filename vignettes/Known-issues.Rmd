@@ -288,6 +288,14 @@ the same date are planned separately with `plan_mosaics(split_drones = TRUE)` (t
 
 ## Co-registration
 
+### `TIFFAppendToStrip: Write error` during `align_mosaics()`
+
+**Cause.** The system refused to write a file of `out_dir`: full disk, no right to write there, or a file locked by
+another program (antivirus, QGIS). Seen on a server after a chunk of 10 dates, at the very first file.
+
+**Detected.** `align_mosaics()` now checks the free space before it starts (about the size of the mosaics to
+align), and turns a write error into a message with the free space of the disk.
+
 ### `BrokenProcessPool` during `align_mosaics()`
 
 **Cause.** A process of AROSICS ran out of memory and was stopped by the system.

@@ -78,6 +78,19 @@ def list_rasters(folder):
     return sorted(out)
 
 
+def _write_error(e, path):
+    """A GDAL write error ('TIFFAppendToStrip: Write error', 'No space left') made readable: free space, causes."""
+    msg = str(e)
+    if not re.search(r'Write error|No space left|WriteEncoded|write failed|Permission denied', msg, re.I):
+        return e
+    from .resources import disk_free_gb
+    d = os.path.dirname(path)
+    free = disk_free_gb([d])[d]
+    return RuntimeError(f'cannot write {path}: ' + (f'{free:.1f} GB free on its disk; ' if free is not None else '')
+                        + 'full disk, no right to write there, or a file locked by another program (antivirus, '
+                          'QGIS). GDAL: ' + msg.splitlines()[0])
+
+
 def grey_reference(src, dst, res=0.5):
     """
     Writes the reference version of a raster: aggregated (mean) to res metres, one band (mean of the 3 first bands
@@ -346,6 +359,15 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
     if mode in ('fixed', 'nearest') and not reference:
         raise ValueError(f"mode '{mode}' needs reference (a raster for 'fixed', a folder of dated rasters for 'nearest')")
     out_of = lambda m: os.path.join(out_dir, os.path.basename(m[2]))       # noqa: E731
+    # disk: each aligned mosaic is about the size of its source (LZW), plus 10 % margin and the small references
+    from .resources import disk_free_gb
+    todo_bytes = sum(os.path.getsize(m[2]) for m in mosaics
+                     if not (jr.get(m[1], {}).get('status') in ('done', 'anchor') and os.path.isfile(out_of(m))))
+    need_gb, free_gb = todo_bytes * 1.1 / 1e9 + 1, disk_free_gb([out_dir])[out_dir]
+    if free_gb is not None and free_gb < need_gb:
+        raise RuntimeError(f'not enough free space on the disk of {out_dir}: {free_gb:.1f} GB free, about '
+                           f'{need_gb:.0f} GB needed for the aligned mosaics. Free some space, or give an out_dir on '
+                           f'another disk.')
     finished = lambda e: (jr.get(e, {}).get('status') in ('done', 'anchor')   # noqa: E731
                           and os.path.isfile(jr[e].get('file', ''))
                           and (jr[e].get('method') or 'local') == method)      # other method: aligned again
@@ -354,7 +376,10 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
         """grey ref_resolution version of a raster (cached); returns (path, hectares)."""
         g = os.path.join(d_ref, f'{tag}_{ref_resolution}m.tif')
         if not os.path.isfile(g) or os.path.getmtime(g) < os.path.getmtime(path):
-            ha = grey_reference(path, g, ref_resolution)
+            try:
+                ha = grey_reference(path, g, ref_resolution)
+            except RuntimeError as e:
+                raise _write_error(e, g) from e
         else:
             from osgeo import gdal
             ds = gdal.Open(g)
