@@ -513,11 +513,16 @@ generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"
       # disk: the chunk must fit (images copied, SfM block, dates processed at the same time)
       need <- .chunk_disk_gb(rows, staged = !is.null(opt$stage_dir), depth = opt$downscale_factor_depth_map)
       free <- .free_gb(proj)
-      if (!is.na(free) && free < need)
+      resumed <- dir.exists(file.path(proj, "timesift_block"))
+      if (resumed)    # what the chunk already uses is on the disk: each date checks its own need, after the cleaning
+         message("disk: ", k, " resumed (its SfM block is there), ", round(free), " GB free (", dirname(proj), "); ",
+                 "the block is cleaned of the dates already done, then each date checks the disk before it starts")
+      else if (!is.na(free) && free < need)
          stop("Not enough free disk for ", k, ": about ", round(need), " GB needed (", sum(rows$n_images), " images), ",
               round(free), " GB free on the disk of ", proj, ". Free some space (or choose a project_dir / stage_dir ",
               "on another disk, a smaller chunk_size), then run the same command again.", call. = FALSE)
-      message("disk: about ", round(need), " GB needed for ", k, " at most, ", round(free), " GB free (", dirname(proj), ")")
+      if (!resumed)
+         message("disk: about ", round(need), " GB needed for ", k, " at most, ", round(free), " GB free (", dirname(proj), ")")
       err <- tryCatch({
          if (!is.null(opt$stage_dir)) .stage_images(fd, unique(rows$folder), src)
          .timesift_chunk(path_in = src, out_dir_ortho = d_ortho, out_dir_DEM = if (keep_dem) d_dem else NULL,

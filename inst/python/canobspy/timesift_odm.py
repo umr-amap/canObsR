@@ -52,6 +52,7 @@ SEP = '__'                      # separator between the epoch and the original i
 RESERVED = {BLOCK_NAME, 'time-sift-block'}
 PARAMS_FILE = 'canobs_timesift_params.json'
 EPOCH_PARAMS_FILE = 'canobs_epoch_params.json'   # parameters used for the products of an epoch project
+FREED_EPOCHS_FILE = 'canobs_freed_epochs.json'   # epochs whose undistorted images were deleted from the SfM block
 EPOCH_DONE_FILE = 'canobs_epoch_done.json'       # epoch project emptied once its mosaic was copied (clean_epochs)
 # ODM options used after the SfM only: number of values and first ODM stage that uses them. A change of these options
 # does not require a new SfM: each epoch is run again from this stage. Any other option is considered as an SfM
@@ -961,6 +962,72 @@ def _start_diagnosis(odm_path, code):
             + '. canobsR::canobs_sitrep() gives the fix.')
 
 
+def _dir_size(path):
+    return sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(path) for f in fs
+               if not os.path.islink(os.path.join(r, f)))
+
+
+def _free_gb(path):
+    from .resources import disk_free_gb
+    return disk_free_gb([path])[path]
+
+
+def _free_text(path):
+    f = _free_gb(path)
+    return f'{f:.1f} GB free on the disk of {path}' if f is not None else f'disk of {path}'
+
+
+def _drop_epoch_project(workdir, epoch):
+    """Empties the project of a failed epoch: it is made again from the SfM block when the command runs again."""
+    ed = os.path.join(workdir, epoch)
+    if os.path.isdir(ed):
+        size = _dir_size(ed)
+        shutil.rmtree(ed, ignore_errors=True)
+        log(f'Epoch {epoch}: project of the failed epoch deleted ({size / 1e9:.1f} GB freed); made again from the SfM '
+            f'block next time')
+
+
+def _free_block_after_sfm(block_dir):
+    """
+    After the SfM: features and matches of the block are no longer used (the epoch projects get empty folders, enough
+    for ODM). Emptied, folders kept (ODM checks that they exist). Returns the bytes freed.
+    """
+    freed = 0
+    for d in ('features', 'matches'):
+        path = os.path.join(block_dir, 'opensfm', d)
+        if os.path.isdir(path) and os.listdir(path):
+            freed += _dir_size(path)
+            shutil.rmtree(path, ignore_errors=True)
+            os.makedirs(path, exist_ok=True)
+    return freed
+
+
+def _free_block_epoch(workdir, epoch, stems):
+    """
+    Once an epoch is done: its undistorted images (uncompressed TIFF, ~60 MB each for 20 Mpx) are deleted from the
+    SfM block, which keeps those of the epochs still to do. Recorded in the block (canobs_freed_epochs.json).
+    """
+    und = os.path.join(workdir, BLOCK_NAME, 'opensfm', 'undistorted', 'images')
+    if not os.path.isdir(und):
+        return 0
+    freed = 0
+    for f in os.listdir(und):
+        if _stem(f) in stems:
+            path = os.path.join(und, f)
+            try:
+                freed += os.path.getsize(path)
+                os.remove(path)
+            except OSError:
+                pass
+    rec = os.path.join(workdir, BLOCK_NAME, FREED_EPOCHS_FILE)
+    done = _read_json(rec) if os.path.isfile(rec) else {}
+    done = done if isinstance(done, dict) else {}
+    done[epoch] = time.strftime('%Y-%m-%d %H:%M:%S')
+    with open(rec, 'w', encoding='utf-8') as f:
+        json.dump(done, f)
+    return freed
+
+
 AFTER_DENSE_STAGES = ('odm_filterpoints', 'odm_meshing', 'mvs_texturing', 'odm_georeferencing', 'odm_dem',
                       'odm_orthophoto')
 SKIPPED_PARTS = {}   # epoch -> {'skipped': parts of the area not reconstructed, 'parts': parts} (report of the chunk)
@@ -1095,7 +1162,7 @@ def run_odm(runner, odm_path, datasets_dir, project, options, tmp_dir=None):
     env = _odm_env(tmp_dir)
     started, gpu_lines, shown = {}, [], {}
     st = RUN_STATE[project] = {'densify_failed': False, 'gpu_idle': None, 'stage': None, 'failed_stage': None,
-                               'subscenes': None, 'skipped_subscenes': []}
+                               'subscenes': None, 'skipped_subscenes': [], 'disk_full': False}
     pre = f'[{project}] ' if PARALLEL_EPOCHS > 1 else ''
     timings = os.path.join(datasets_dir, TIMINGS_FILE)
     new_file = not os.path.isfile(timings)
@@ -1138,6 +1205,8 @@ def run_odm(runner, odm_path, datasets_dir, project, options, tmp_dir=None):
             sub = SUBSCENES_RE.search(line)
             if sub:
                 st['subscenes'] = int(sub.group(1))
+            if 'No space left on device' in line or 'There is not enough space on the disk' in line:
+                st['disk_full'] = True
             if 'Falling back to CPU' in line:
                 # ODM tried OpenMVS on the GPU, it failed, and ODM goes on on the processor without other warning
                 log('!' * 100)
@@ -1376,6 +1445,12 @@ def make_epoch_project(workdir, epoch, images, gains=None):
     block = os.path.join(workdir, BLOCK_NAME)
     dst = os.path.join(workdir, epoch)
     valid = {_stem(name) for _, name in images}
+    freed = _read_json(os.path.join(block, FREED_EPOCHS_FILE)) if os.path.isfile(
+        os.path.join(block, FREED_EPOCHS_FILE)) else {}
+    if isinstance(freed, dict) and epoch in freed:
+        raise TimeSiftError(f'Epoch {epoch} was done and its undistorted images deleted from the SfM block to save disk '
+                            f'({freed[epoch]}): it cannot be made again from this block. To make it again with other '
+                            f'parameters, delete the folder {workdir}: the whole chunk is computed again.')
     heavy = {os.path.join(block, 'images'),
              os.path.join(block, 'opensfm', 'features'),
              os.path.join(block, 'opensfm', 'matches'),
@@ -2273,6 +2348,9 @@ def _timesift_odm_process(pathDIR,
         report['epochs'][epoch]['aligned'] = n
     report['sfm'] = sfm_report(block_dir, epochs)
     report['sfm']['minutes'] = round((t1 - t0) / 60, 1)
+    freed = _free_block_after_sfm(block_dir)
+    if freed:
+        log(f'SfM block: features and matches deleted, no longer used ({freed / 1e9:.1f} GB freed)')
     if len(report['sfm']['parts']) > 1:
         big = [p_['images'] for p_ in report['sfm']['parts'] if p_['images'] >= 0.05 * len(all_shots)]
         log(f'WARNING: the SfM block is in {len(report["sfm"]["parts"])} parts ({", ".join(map(str, big))} images for '
@@ -2376,12 +2454,24 @@ def _timesift_odm_process(pathDIR,
             else:
                 if os.path.isdir(os.path.join(workdir, epoch)):
                     shutil.rmtree(os.path.join(workdir, epoch))    # unfinished run, or other parameters
+                need = epoch_disk_gb_per_image(downscale_factor_depth_map) * len(images)
+                free = _free_gb(workdir)
+                if free is not None and free < need:
+                    raise TimeSiftError(f'Epoch {epoch}: not enough free disk to start it: about {need:.0f} GB needed '
+                                        f'({len(images)} images), {free:.0f} GB free on the disk of {workdir}. Free '
+                                        f'some space, then run the same command again (the epochs done are kept).')
                 make_epoch_project(workdir, epoch, images, gains)
                 rerun = ['--rerun-from', 'openmvs']
             code = run_odm(odm_runner, odm_path, workdir, epoch, opts + rerun, tmp_dir)
             failed = RUN_STATE.get(epoch, {}).get('densify_failed')
             fstage = RUN_STATE.get(epoch, {}).get('failed_stage')
             skipped = list(RUN_STATE.get(epoch, {}).get('skipped_subscenes') or [])
+            if not os.path.isfile(ortho) and RUN_STATE.get(epoch, {}).get('disk_full'):
+                _drop_epoch_project(workdir, epoch)
+                raise TimeSiftError(f'Epoch {epoch}: the DISK IS FULL ({_free_text(workdir)}): ODM stopped in '
+                                    f'{fstage or "?"} (its "out of memory" message is wrong here). Its project was '
+                                    f'emptied; free some space, then run the same command again: this epoch is made '
+                                    f'again, the others are kept.')
             if not os.path.isfile(ortho) and fstage in AFTER_DENSE_STAGES:
                 # failed after the dense matching (e.g. texturing out of memory, 0xC0000409): resumed from that stage
                 # with half of the threads; the depth maps and the point cloud are kept (hours of computation)
@@ -2427,6 +2517,11 @@ def _timesift_odm_process(pathDIR,
                             'downscale_factor_depth_map = 4 (depth maps at 1/4 of the image size instead of 1/2: less '
                             'memory, less detailed surface), or a computer with more memory. '
                             'The SfM is kept: running again resumes from the dense matching.')
+                if RUN_STATE.get(epoch, {}).get('disk_full'):
+                    hint = (f'\nThe DISK IS FULL ({_free_text(workdir)}): free some space, then run the same command '
+                            f'again.')
+                # a failed epoch is made again from the SfM block: its project (depth maps...) only takes space
+                _drop_epoch_project(workdir, epoch)
                 raise TimeSiftError(f'ODM failed for epoch {epoch} (exit code {code}{_exit_meaning(code)}). '
                                     f'See {os.path.join(workdir, "odm_" + epoch + ".log")}{hint}'
                                     + (_start_diagnosis(odm_path, code) if odm_runner == 'native' else ''))
@@ -2467,6 +2562,9 @@ def _timesift_odm_process(pathDIR,
             with open(os.path.join(ed, EPOCH_DONE_FILE), 'w', encoding='utf-8') as f:
                 json.dump({'mosaic': out, 'time': time.strftime('%Y-%m-%d %H:%M:%S')}, f)
             log(f'Epoch {epoch}: project emptied, mosaic kept ({size / 1e9:.1f} GB freed)')
+            freed = _free_block_epoch(workdir, epoch, valid)
+            if freed:
+                log(f'Epoch {epoch}: its undistorted images deleted from the SfM block ({freed / 1e9:.1f} GB freed)')
         log(f'Epoch {epoch} finished ({time.time() - te:.0f} s)')
         report['epochs'][epoch].update(minutes=round((time.time() - te) / 60, 1), status='done')
         if epoch in SKIPPED_PARTS:
@@ -2476,6 +2574,16 @@ def _timesift_odm_process(pathDIR,
         if n_par > 1:
             MONITOR_STATE['epoch'] = '+'.join(sorted(running))
         return out
+
+    # epochs already done (earlier run): their undistorted images leave the SfM block before anything starts, so
+    # that a full disk is freed first
+    if clean_epochs:
+        total = 0
+        for e, imgs in epochs.items():
+            if os.path.isfile(os.path.join(workdir, e, EPOCH_DONE_FILE)):
+                total += _free_block_epoch(workdir, e, {_stem(n) for _, n in imgs})
+        if total:
+            log(f'SfM block: undistorted images of the epochs already done deleted ({total / 1e9:.1f} GB freed)')
 
     # every epoch is tried, even if another one fails: the mosaics made are kept, the error is raised at the end
     results, errors, running = {}, {}, set()

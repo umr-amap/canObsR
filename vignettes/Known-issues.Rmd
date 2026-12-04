@@ -239,6 +239,18 @@ until its mosaic is made.
 **Detected.** `generate_mosaics()` checks the disk before each chunk, and limits the dates processed at the same
 time to the free disk.
 
+### The disk fills up during a chunk (`No space left on device`, then ODM says `out of memory`)
+
+**Cause.** Seen on a server, chunk of 10 dates (5115 images): the SfM block kept until the end of the chunk the
+undistorted images of all the dates (uncompressed TIFF, about 60 MB each), its features and matches, and the
+project of a failed date stayed; the disk (1.4 TB free at the start) filled up during the last date. ODM then crashes
+with `Whoops! You ran out of memory!`, which is wrong here.
+
+**Detected and avoided.** The SfM block is now emptied as the chunk goes: its features and matches as soon as the
+SfM is done, the undistorted images of each date as soon as its mosaic is made (also, when a chunk is resumed, those
+of the dates done before); the project of a failed date is deleted (it is made again from the block). Each date
+checks the free disk before it starts. A full disk is reported as such, without a second try.
+
 ### Very slow processing with flights or outputs on a network drive
 
 **Cause.** ODM reads each image several times, and writes and reads its project a lot.
