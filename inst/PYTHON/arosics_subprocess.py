@@ -27,11 +27,13 @@ def launch_arosics_in_subproc(path_in,
                              save_data = True, 
                              save_vector_plot = False, 
                              apply_matrix=False, 
-                             suffix = "",) :
+                             suffix = "", 
+                             python_exe = "python",
+                             script_path = "arosics_chain.py"):
     
 
     logging.basicConfig(level=logging.INFO)
-    command = f"python D:/githubs/canObsR/inst/PYTHON/arosics_chain.py --path_in={path_in} --ref_filepath={ref_filepath} --out_dir_path={out_dir_path} --corr_type={corr_type} --max_shift={int(max_shift)} --max_iter={int(max_iter)} --min_reliability={int(min_reliability)} --compress_lzw={compress_lzw} --apply_matrix={apply_matrix} --save_data={save_data} --save_plot={save_vector_plot} --suffix={suffix}"
+    command = f"{python_exe} {script_path} --path_in={path_in} --ref_filepath={ref_filepath} --out_dir_path={out_dir_path} --corr_type={corr_type} --max_shift={int(max_shift)} --max_iter={int(max_iter)} --min_reliability={int(min_reliability)} --compress_lzw={compress_lzw} --apply_matrix={apply_matrix} --save_data={save_data} --save_plot={save_vector_plot} --suffix={suffix}"
 
     if grid_res!=None:
         command += f"--grid_res={int(grid_res)}"
@@ -77,6 +79,8 @@ if __name__ == '__main__':
     parser.add_argument('--compress_lzw', default=False)
     parser.add_argument('--suffix', type=str, default="")
     parser.add_argument('--subprocess', default=False)
+    parser.add_argument('--python_exe', type=str, default="python")
+    parser.add_argument('--script_path', type=str, default="arosics_chain.py")
     args = parser.parse_args()
     
     if len(sys.argv) > 1:
@@ -97,4 +101,6 @@ if __name__ == '__main__':
                                 save_vector_plot = args.save_plot,
                                 compress_lzw = args.compress_lzw,
                                 suffix = args.suffix,
+                                python_exe = args.python_exe,
+                                script_path = args.script_path
                                 )

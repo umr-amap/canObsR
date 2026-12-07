@@ -83,7 +83,9 @@ align_Mosa <- function(path_in, ref_filepath, out_dir_path,
                              save_data = save_data,
                              save_vector_plot = save_vector_plot,
                              apply_matrix = apply_matrix,
-                             suffix = suffix,)
+                             suffix = suffix,
+                             python_exe  = reticulate::py_config()$python,
+                             script_path = system.file("PYTHON/arosics_chain.py", package = "canObsR"))
    }
    else{
    complete_arosics_process(path_in = path_in,
