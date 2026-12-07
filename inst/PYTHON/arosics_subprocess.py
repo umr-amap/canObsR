@@ -36,13 +36,13 @@ def launch_arosics_in_subproc(path_in,
     command = f"{python_exe} {script_path} --path_in={path_in} --ref_filepath={ref_filepath} --out_dir_path={out_dir_path} --corr_type={corr_type} --max_shift={int(max_shift)} --max_iter={int(max_iter)} --min_reliability={int(min_reliability)} --compress_lzw={compress_lzw} --apply_matrix={apply_matrix} --save_data={save_data} --save_plot={save_vector_plot} --suffix={suffix}"
 
     if grid_res!=None:
-        command += f"--grid_res={int(grid_res)}"
+        command += f" --grid_res={int(grid_res)}"
 
     if mp!=None:
-        command += f"--mp={int(mp)}"
+        command += f" --mp={int(mp)}"
 
     if window_size!=None:
-        command += f"--ws={int(window_size)}"
+        command += f" --ws={int(window_size)}"
 
     if window_pos!=(None, None) :
         assert len(window_pos)==2
