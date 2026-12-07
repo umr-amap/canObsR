@@ -638,7 +638,7 @@ generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"
       utils::write.csv(jr, f_journal, row.names = FALSE)
       .stamp_mosaics(e_k[ok, ], rows, if (keep_dem) d_dem, versions_txt,
                      c(new_set, list(downscale_factor_depth_map = opt$downscale_factor_depth_map)))
-      .print_chunk_report(file.path(d_log, paste0("report_", k, ".json")), k)
+      .print_chunk_report(file.path(d_log, paste0("report_", k, ".json")), k, made = e_k$epoch[ok])
       # images copied to stage_dir: deleted once the chunk is done (kept if it failed: the project, kept to resume,
       # has hard links to them anyway)
       if (!is.null(opt$stage_dir) && all(ok)) unlink(src, recursive = TRUE)
@@ -795,7 +795,9 @@ generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"
 
 # Summary of a chunk processed with ODM (report written by canobspy: cameras, images aligned, parts of the SfM block,
 # colour calibration, dates in parallel, time and tiling per date)
-.print_chunk_report <- function(f, k) {
+# made: epochs of the chunk whose mosaic exists (a date done in an earlier run of the chunk has no status in the
+# report of this run)
+.print_chunk_report <- function(f, k, made = character(0)) {
    if (!file.exists(f)) return(invisible(NULL))
    r <- tryCatch(jsonlite::read_json(f), error = function(e) NULL)
    if (is.null(r)) return(invisible(NULL))
@@ -831,7 +833,8 @@ generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"
                  tiled = if (is.null(x$tiled)) NA else x$tiled,
                  missing_parts = if (is.null(x$missing_parts)) 0 else
                     paste0(x$missing_parts, "/", if (is.null(x$parts)) "?" else x$parts),
-                 status = if (is.null(x$status)) "not done" else x$status, stringsAsFactors = FALSE)
+                 status = if (!is.null(x$status)) x$status else if (e %in% made) "done before" else "not done",
+                 stringsAsFactors = FALSE)
    }))
    if (length(unique(tab$camera)) < 2) tab$camera <- NULL
    if (!any(tab$tiled %in% TRUE)) tab$tiled <- NULL

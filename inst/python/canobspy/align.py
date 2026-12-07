@@ -119,6 +119,20 @@ def same_srs(a, b):
     return a is not None and b is not None and bool(a.IsSame(b))
 
 
+def nodata_of(band):
+    """
+    No-data value of a band, None if there is none. A NaN declared on an integer band (written by terra in the
+    mosaics of canobsR before 1.0, NAflag = NA) means none: NaN cannot be a value of these pixels.
+    """
+    import math
+    from osgeo import gdal
+    v = band.GetNoDataValue()
+    if v is not None and math.isnan(v) and band.DataType in (gdal.GDT_Byte, gdal.GDT_UInt16, gdal.GDT_Int16,
+                                                           gdal.GDT_UInt32, gdal.GDT_Int32):
+        return None
+    return v
+
+
 def grey_reference(src, dst, res=0.5, dst_srs=None):
     """
     Writes the reference version of a raster: aggregated (mean) to res metres, one band (mean of the 3 first bands
@@ -134,7 +148,7 @@ def grey_reference(src, dst, res=0.5, dst_srs=None):
     b1 = ds.GetRasterBand(1)
     tmp = dst + '.tmp.tif'
     if nb >= 3:
-        nodata = b1.GetNoDataValue()
+        nodata = nodata_of(b1)
         nodata = 255 if nodata is None else nodata
         gdal.Warp(tmp, ds, xRes=res, yRes=res, resampleAlg='average', srcNodata=nodata, dstNodata=nodata,
                   warpOptions=['UNIFIED_SRC_NODATA=YES'], creationOptions=GTIFF_OPTIONS, dstSRS=dst_srs,
@@ -147,7 +161,7 @@ def grey_reference(src, dst, res=0.5, dst_srs=None):
         grey[mask] = 255
         out_nd, dtype = 255, gdal.GDT_Byte
     else:
-        nodata = b1.GetNoDataValue()
+        nodata = nodata_of(b1)
         gdal.Warp(tmp, ds, xRes=res, yRes=res, resampleAlg='average', srcNodata=nodata, dstSRS=dst_srs,
                   dstNodata=-9999 if nodata is None else nodata, creationOptions=GTIFF_OPTIONS,
                   outputType=gdal.GDT_Float32)
@@ -187,12 +201,12 @@ def coregister(ref, target, out, grid_res=200, window_size=200, max_shift=60, ma
     from arosics import COREG_LOCAL
     from osgeo import gdal
     ds = gdal.Open(target)
-    s_nd = ds.GetRasterBand(1).GetNoDataValue()
+    s_nd = nodata_of(ds.GetRasterBand(1))
     s_nd = 255 if s_nd is None else s_nd
     s_band = 2 if ds.RasterCount >= 3 else 1               # green band of RGB mosaics: closest to luminance
     ds = None
     r = gdal.Open(ref)
-    r_nd = r.GetRasterBand(1).GetNoDataValue()
+    r_nd = nodata_of(r.GetRasterBand(1))
     r = None
     tmp = out + '.tmp.tif'
     from .resources import with_fewer_processes
@@ -263,12 +277,12 @@ def coregister_global(ref, target, out, window_size=512, window_pos=None, max_sh
     from arosics import COREG
     from osgeo import gdal
     ds = gdal.Open(target)
-    s_nd = ds.GetRasterBand(1).GetNoDataValue()
+    s_nd = nodata_of(ds.GetRasterBand(1))
     s_nd = 255 if s_nd is None else s_nd
     s_band = 2 if ds.RasterCount >= 3 else 1
     ds = None
     r = gdal.Open(ref)
-    r_nd = r.GetRasterBand(1).GetNoDataValue()
+    r_nd = nodata_of(r.GetRasterBand(1))
     r = None
     from .resources import with_fewer_processes
 
@@ -306,7 +320,7 @@ def apply_transform(transform, target, out, n_cores=None, resampling='cubic'):
     from arosics import DESHIFTER
     from osgeo import gdal
     ds = gdal.Open(target)
-    nodata = ds.GetRasterBand(1).GetNoDataValue()
+    nodata = nodata_of(ds.GetRasterBand(1))
     if nodata is None:
         nodata = transform.get('nodata', 255) if ds.RasterCount >= 3 else -9999
     ds = None
@@ -453,7 +467,9 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
 
     def grey(path, tag):
         """grey ref_resolution version of a raster (cached); returns (path, hectares)."""
-        g = os.path.join(d_ref, f'{tag}_{ref_resolution}m.tif')
+        # '_v2': grey versions made since the no-data value NaN of the mosaics is ignored (before, the white
+        # background of these mosaics could be taken for data): the older ones are not used
+        g = os.path.join(d_ref, f'{tag}_{ref_resolution}m_v2.tif')
         if (not os.path.isfile(g) or os.path.getmtime(g) < os.path.getmtime(path)
                 or not same_srs(srs_of(g), srs_series)):
             try:
@@ -465,7 +481,7 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
             from osgeo import gdal
             ds = gdal.Open(g)
             a = ds.GetRasterBand(1).ReadAsArray()
-            nd = ds.GetRasterBand(1).GetNoDataValue()
+            nd = nodata_of(ds.GetRasterBand(1))
             ha = float((a != nd).sum()) * ref_resolution ** 2 / 1e4
         return g, ha
 

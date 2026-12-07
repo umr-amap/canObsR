@@ -67,12 +67,42 @@ def stamp(path, prefix, items, log=None, inherit_from=None):
             log(f'    (provenance not written in the metadata of {path}: {type(e).__name__}: {e})')
 
 
-def stamp_many(entries, prefix):
-    """stamp() for a list of {'file': path, 'items': {...}}; files that do not exist are skipped. Returns the count."""
+def clean_nodata(path, log=None):
+    """
+    Removes a NaN no-data value declared on the integer bands of a GeoTIFF (terra writes it with NAflag = NA):
+    NaN cannot be a value of these pixels, and some programs (AROSICS) refuse it. Returns True if changed.
+    """
+    import math
+    try:
+        from osgeo import gdal
+        ds = gdal.Open(path, gdal.GA_Update)
+        changed = False
+        for i in range(1, ds.RasterCount + 1):
+            b = ds.GetRasterBand(i)
+            v = b.GetNoDataValue()
+            if v is not None and math.isnan(v) and b.DataType in (gdal.GDT_Byte, gdal.GDT_UInt16, gdal.GDT_Int16,
+                                                               gdal.GDT_UInt32, gdal.GDT_Int32):
+                b.DeleteNoDataValue()
+                changed = True
+        ds = None
+        return changed
+    except Exception as e:  # noqa: BLE001 - reported only
+        if log:
+            log(f'    (no-data value of {path} not cleaned: {type(e).__name__}: {e})')
+        return False
+
+
+def stamp_many(entries, prefix, clean=True):
+    """
+    stamp() for a list of {'file': path, 'items': {...}}; files that do not exist are skipped. clean: also removes
+    a NaN no-data value of integer bands (clean_nodata). Returns the count.
+    """
+    import os
     n = 0
     for e in entries:
-        import os
         if os.path.isfile(e['file']):
+            if clean:
+                clean_nodata(e['file'], print)
             stamp(e['file'], prefix, e.get('items') or {}, print)
             n += 1
     return n

@@ -244,7 +244,9 @@ the summary of the chunk.
 
 For the first minutes, OpenMVS chooses the neighbour views of each image on the processor, and the GPU is idle. For
 dates of more than about 500 images, this lasted longer than the 3 minutes after which canobsR warned. **Corrected**:
-the GPU is now judged only once the depth maps are being written.
+the GPU is now judged only once the depth maps are being written. A second case: a date resumed after the dense matching
+(e.g. second try of the texturing), whose depth maps were already there: the GPU had nothing to do. **Corrected**:
+the GPU is judged only while new depth maps are written.
 
 ### `tiled = TRUE` in the summary of a chunk: dates fused by parts
 
@@ -349,6 +351,16 @@ another program (antivirus, QGIS). Seen on a server after a chunk of 10 dates, a
 
 **Detected.** `align_mosaics()` now checks the free space before it starts (about the size of the mosaics to
 align), and turns a write error into a message with the free space of the disk.
+
+### `The given no-data value (nan) is out range for data type uint8` during `align_mosaics()`
+
+**Cause.** The mosaics made with ODM by canobsR before 07/12/2026 declare a no-data value NaN on their 8-bit bands
+(written by terra). AROSICS refuses it: every mosaic measured failed (seen on a server, with a chunk of 10 dates). The
+grey references made from these mosaics also took their white background for data.
+
+**Solution.** Update canobsR, restart R, run `align_mosaics()` again: the failed mosaics are retried. Nothing to redo
+in the mosaics: a NaN declared on integer bands is now ignored, the grey references are made again (`_v2` files of
+`_references/`), and the new mosaics are written without it.
 
 ### Every mosaic fails with a reference in another coordinate system
 

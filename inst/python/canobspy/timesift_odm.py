@@ -855,20 +855,26 @@ def _watch_depthmaps(project_dir, stop, every=60, gpu_base=None, state=None):
     d = os.path.join(project_dir, 'opensfm', 'undistorted', 'openmvs', 'depthmaps')
     img = os.path.join(project_dir, 'opensfm', 'undistorted', 'images')
     t0, last, idle, used, warned = time.time(), -1, 0, False, False
+    first = prev = None              # depth maps already there when ODM started (a run resumed after openmvs)
     while not stop.wait(every):
         try:
-            done = len({m.group(1) for f in os.listdir(d) for m in [re.match(r'depth(\d+)\.dmap$', f)] if m})
+            done = len({m.group(1) for f in os.listdir(d) for m in [re.match(r'depth(\d+)\.dmap$', f)] if m}) \
+                if os.path.isdir(d) else 0
             total = len(os.listdir(img)) if os.path.isdir(img) else 0
         except OSError:
             continue
-        if done != last and done > 0:
+        if first is None:
+            first = done
+        growing = prev is not None and done > prev       # depth maps written now, by this run of ODM
+        prev = done
+        if done != last and done > 0 and done != first:
             last = done
             el = (time.time() - t0) / 60
             left = f', about {el / done * (total - done):.0f} min left for the depth maps' if total > done else ''
             log(f'{os.path.basename(project_dir)}: dense matching: {done}/{total or "?"} depth maps in {el:.0f} min{left}')
         # the first minutes of OpenMVS (choice of the neighbour views) run on the processor: the GPU is judged only
         # once depth maps are being written
-        if gpu_base is None or used or warned or done <= 0 or (total and done >= total):
+        if gpu_base is None or used or warned or not growing or (total and done >= total):
             continue
         g = nvidia_status()
         if not g:
