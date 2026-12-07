@@ -57,7 +57,7 @@ def compress_LZW(file_path):
             print(f"No compression needed for image : {file_path}")
 
 
-def harmonize_crs(input_path, ref_path, check_ref=True, compress_lzw=False):
+def harmonize_crs(input_path, ref_path, compress_lzw=False):
     """
     Forces two raster files to have the same coordinate system : takes the crs of the reference file and writes it into the input file. Also optionnally performx a LZW compression on the image(s)
 
@@ -66,23 +66,14 @@ def harmonize_crs(input_path, ref_path, check_ref=True, compress_lzw=False):
         Path to the first image
     ref_path (str): 
         Path to the second image (reference)
-    check_ref (bool, optional):  
-        If True (default), performs an additional safety measure by rewriting the crs of the reference image aswell. May prevent errors if both files have their crs defined from different libraries (rasterio.CRS and pyproj.CRS)
     compress_lzw (bool, optional):  
         If True (default), performs a lzw compression on the image(s)
     """
-
+    tmp_dir = os.path.join(os.path.dirname(input_path), "_temp")
+    out_input = input_path
     with rasterio.open(ref_path) as ds_ref:
         metadata_ref = ds_ref.meta.copy()
         crs_ref = metadata_ref['crs']
-
-        if compress_lzw and check_ref:
-            if ds_ref.profile.get('compress', 'Uncompressed')!='lzw':
-                pass
-                metadata_ref.update(compress='lzw', bigtiff=True)
-                print(f"Reference image {ref_path} will be compressed")
-            else:
-                print(f"No compression needed for reference image : {ref_path}")
         
         with rasterio.open(input_path) as ds_in:
             metadata_in = ds_in.meta.copy()
@@ -101,18 +92,17 @@ def harmonize_crs(input_path, ref_path, check_ref=True, compress_lzw=False):
 
                 ds_in.close() 
 
-        if check_ref and correction_needed:
-            metadata_ref['crs'] = crs_ref
-            img_ref = ds_ref.read()
-            ds_ref.close()
-            with rasterio.open(ref_path, "w", **metadata_ref) as ds_ref_out:
-                ds_ref_out.write(img_ref)
-                ds_ref_out.close()     
         ds_ref.close()
     if correction_needed :
-        with rasterio.open(input_path, "w", **metadata_in) as ds_out:
+        if not os.path.exists(tmp_dir):
+            os.mkdir(tmp_dir)
+        elif os.path.exists(tmp_dir) and len(os.listdir(tmp_dir)) != 0:
+            raise ValueError(f"Attempting to create a temp folder in {os.path.dirname(input_path)} but a non-empty folder named '_temp' already exists. Please empty it or rename it")
+        with rasterio.open(os.path.join(tmp_dir, os.path.basename(input_path)), "w", **metadata_in) as ds_out:
             ds_out.write(img_in)
             ds_out.close()
+        out_input = os.path.join(tmp_dir, os.path.basename(input_path))
+    return out_input, correction_needed
 
 
 def to_GCPList(points_table, fill_val=-9999):
@@ -359,171 +349,186 @@ def complete_arosics_process(path_in,
     path_in = os.path.abspath(path_in)
     ref_filepath = os.path.abspath(ref_filepath)
     out_dir_path = os.path.abspath(out_dir_path)
-
-    if os.path.isfile(path_in):
-        if not path_in.endswith(extensions):
-            raise ValueError(f"The specified file '{path_in}' must be of GeoTiff format")
-        else:
-            harmonize_crs(path_in, ref_filepath, compress_lzw=compress_lzw)
-            path_out = os.path.join(out_dir_path, path_in.split('/')[-1].split('\\')[-1].split('.')[0] + f"{suffix}.tif")           #f'_aligned_{corr_type}.tif'
-            warnings_list = []
-            with warnings.catch_warnings(record=True) as w:
-                warnings.simplefilter("always")
-                try:
-                    CR_info = call_arosics(path_in,
-                                        ref_filepath,
-                                        path_out=path_out, 
-                                        corr_type=corr_type, 
-                                        mp=mp, 
-                                        window_size=window_size, 
-                                        window_pos=window_pos, 
-                                        max_shift=max_shift, 
-                                        max_iter=max_iter, 
-                                        min_reliability=min_reliability, 
-                                        grid_res=grid_res, 
-                                        save_vector_plot=save_vector_plot, 
-                                        save_data=save_data)
-                except Exception as e:
-                    print(f"\n\nAn error occurred trying to align the image {os.path.basename(path_in)} : {str(e)}")
-                for warning in w:
-                    warnings_list.append(str(warning.message))
-                if not warnings_list:
-                    print(f"\n\nThe image {os.path.basename(path_in)} finished processing, but with warning(s) : ")
-                    for warn in warnings_list:
-                        print(warn)
-
-            return CR_info
-            
-    elif os.path.isdir(path_in):
-        
-        files = [file for file in sorted(os.listdir(path_in)) if file.endswith(extensions)]
-        print("files : ", files)
-
-        if len(files)==0:
-            raise ValueError(f"The specified directory '{path_in}' does not contain any GeoTiff files.")
-
-        elif not apply_matrix :
-            list_CR_info = []
-            errors = []
-            warnings_list = []
-            for i in range(len(files)):
-                file = files[i]
-                current_file_path = os.path.join(path_in, file)
-                harmonize_crs(current_file_path, ref_filepath, check_ref = True if i==0 else False, compress_lzw=compress_lzw)
-                path_out = os.path.join(out_dir_path, file.split('.')[0].replace("_temp", "") + f"{suffix}.tif")
+    try :
+        if os.path.isfile(path_in):
+            tmp_path = os.path.join(os.path.dirname(path_in), "_temp/")
+            if not path_in.endswith(extensions):
+                raise ValueError(f"The specified file '{path_in}' must be of GeoTiff format")
+            else:
+                path_in, corr = harmonize_crs(path_in, ref_filepath, compress_lzw=compress_lzw)
+                if corr:
+                    rm_temp_files = True
+                path_out = os.path.join(out_dir_path, path_in.split('/')[-1].split('\\')[-1].split('.')[0] + f"{suffix}.tif")           #f'_aligned_{corr_type}.tif'
+                warnings_list = []
                 with warnings.catch_warnings(record=True) as w:
                     warnings.simplefilter("always")
-                    CR_info = None
                     try:
-                        CR_info = call_arosics(current_file_path, 
-                                                ref_filepath, 
-                                                path_out=path_out, 
-                                                corr_type=corr_type, 
-                                                mp=mp, 
-                                                window_size=window_size, 
-                                                window_pos=window_pos, 
-                                                max_shift=max_shift, 
-                                                max_iter=max_iter, 
-                                                min_reliability=min_reliability,
-                                                grid_res=grid_res, 
-                                                save_vector_plot=save_vector_plot, 
-                                                save_data=save_data)
+                        CR_info = call_arosics(path_in,
+                                            ref_filepath,
+                                            path_out=path_out, 
+                                            corr_type=corr_type, 
+                                            mp=mp, 
+                                            window_size=window_size, 
+                                            window_pos=window_pos, 
+                                            max_shift=max_shift, 
+                                            max_iter=max_iter, 
+                                            min_reliability=min_reliability, 
+                                            grid_res=grid_res, 
+                                            save_vector_plot=save_vector_plot, 
+                                            save_data=save_data)
                     except Exception as e:
-                        errors.append((os.path.basename(current_file_path), str(e)))
+                        print(f"\n\nAn error occurred trying to align the image {os.path.basename(path_in)} : {str(e)}")
                     for warning in w:
-                        warnings_list.append((os.path.basename(current_file_path), str(warning.message)))
-                list_CR_info.append(CR_info)
+                        warnings_list.append(str(warning.message))
+                    if not warnings_list:
+                        print(f"\n\nThe image {os.path.basename(path_in)} finished processing, but with warning(s) : ")
+                        for warn in warnings_list:
+                            print(warn)
 
-            if errors:
-                print(f"\n\nThe following {len(errors)} files caused an error : ")
-                for file, err in errors:
-                    print(f"\n - {file} : {err}")
-            if warnings_list:
-                print(f"\n\nThe following {len(warnings_list)} files finished processing, but with a warning : ")
-                for file, warn in warnings_list:
-                    print(f"\n - {file} : {warn}")
-            elif not errors and not warnings_list:
-                print("All objects processed successfully!")
-            return list_CR_info
-          
-        else:
-            hlist, blist, glist, dlist, band_count = [], [], [], [], []
-            for file in files:
-                meta = rasterio.open(os.path.join(path_in, file)).meta.copy()
-                tf = list(meta['transform'])
-                hlist.append(tf[5])
-                blist.append(tf[5] + tf[4]*meta['height'])
-                glist.append(tf[2])
-                dlist.append(tf[2] + tf[0]*meta['width'])
-                band_count.append(meta['count'])
-            
-            """
-            If the images don't all have the same extent, add padding so they do
-            """
-            if not (all(x == hlist[0] for x in hlist) and all(x == glist[0] for x in glist)):
-                mask_coords = [np.min(glist), np.min(blist), np.max(dlist), np.max(hlist)]
-                geom = Polygon([(mask_coords[0], mask_coords[1]), (mask_coords[0], mask_coords[3]), (mask_coords[2], mask_coords[3]), (mask_coords[2], mask_coords[1])])
-                num_cols = int(np.ceil((mask_coords[2]-mask_coords[0]) / tf[0]))
-                num_rows = int(np.ceil((mask_coords[1]-mask_coords[3]) / tf[4]))
-                #print("mask dimensions : ", (num_cols, num_rows))
-                #print("Mask : ", geom.bounds)
-                # All images are padded to fit the geometry of the mask
-                if not os.path.exists(os.path.join(path_in, "temp")):
-                    os.mkdir(os.path.join(path_in, "temp"))
-                elif os.path.exists(os.path.join(path_in, "temp")) and len(os.path.join(path_in, "temp")) != 0:
-                    raise ValueError(f"Attempting to create a temp folder in {path_in} but a non-empty folder named 'temp' already exists. Please empty it or rename it")
-                for i in range(len(files)) :
+                
+        elif os.path.isdir(path_in):
+            tmp_path = os.path.join(path_in, "_temp/")
+            files = [file for file in sorted(os.listdir(path_in)) if file.endswith(extensions)]
+            print("files : ", files)
+
+            if len(files)==0:
+                raise ValueError(f"The specified directory '{path_in}' does not contain any GeoTiff files.")
+
+            elif not apply_matrix :
+                list_CR_info = []
+                errors = []
+                warnings_list = []
+                for i in range(len(files)):
                     file = files[i]
-                    rast = rasterio.open(os.path.join(path_in, file))
-                    img = rast.read()
-                    #print("image shape : ", img.shape)
+                    current_file_path = os.path.join(path_in, file)
+                    current_file_path, corr = harmonize_crs(current_file_path, ref_filepath, compress_lzw=compress_lzw)
+                    if corr:
+                        rm_temp_files = True
+                    path_out = os.path.join(out_dir_path, file.split('.')[0].replace("_temp", "") + f"{suffix}.tif")
+                    with warnings.catch_warnings(record=True) as w:
+                        warnings.simplefilter("always")
+                        CR_info = None
+                        try:
+                            CR_info = call_arosics(current_file_path, 
+                                                    ref_filepath, 
+                                                    path_out=path_out, 
+                                                    corr_type=corr_type, 
+                                                    mp=mp, 
+                                                    window_size=window_size, 
+                                                    window_pos=window_pos, 
+                                                    max_shift=max_shift, 
+                                                    max_iter=max_iter, 
+                                                    min_reliability=min_reliability,
+                                                    grid_res=grid_res, 
+                                                    save_vector_plot=save_vector_plot, 
+                                                    save_data=save_data)
+                        except Exception as e:
+                            errors.append((os.path.basename(current_file_path), str(e)))
+                        for warning in w:
+                            warnings_list.append((os.path.basename(current_file_path), str(warning.message)))
+                    list_CR_info.append(CR_info)
 
-                    padded_data = np.ones((band_count[i], num_rows, num_cols), dtype=img.dtype)*255
-                    
-                    # Calculate the offset to pad the smaller raster
-                    row_offset = int((geom.bounds[3] - rast.bounds.top) / abs(rast.res[0]))
-                    col_offset = int((rast.bounds.left - geom.bounds[0]) / abs(rast.res[1]))
-                    
-                    # Define the window to copy the smaller raster into the padded data array
-                    window = Window(col_offset, row_offset, img.shape[2], img.shape[1])
+                if errors:
+                    print(f"\n\nThe following {len(errors)} files caused an error : ")
+                    for file, err in errors:
+                        print(f"\n - {file} : {err}")
+                if warnings_list:
+                    print(f"\n\nThe following {len(warnings_list)} files finished processing, but with a warning : ")
+                    for file, warn in warnings_list:
+                        print(f"\n - {file} : {warn}")
+                elif not errors and not warnings_list:
+                    print("All objects processed successfully!")
+                return list_CR_info
+            
+            else:
+                hlist, blist, glist, dlist, band_count = [], [], [], [], []
+                for file in files:
+                    meta = rasterio.open(os.path.join(path_in, file)).meta.copy()
+                    tf = list(meta['transform'])
+                    hlist.append(tf[5])
+                    blist.append(tf[5] + tf[4]*meta['height'])
+                    glist.append(tf[2])
+                    dlist.append(tf[2] + tf[0]*meta['width'])
+                    band_count.append(meta['count'])
+                
+                """
+                If the images don't all have the same extent, add padding so they do
+                """
+                if not (all(x == hlist[0] for x in hlist) and all(x == glist[0] for x in glist)):
+                    mask_coords = [np.min(glist), np.min(blist), np.max(dlist), np.max(hlist)]
+                    geom = Polygon([(mask_coords[0], mask_coords[1]), (mask_coords[0], mask_coords[3]), (mask_coords[2], mask_coords[3]), (mask_coords[2], mask_coords[1])])
+                    num_cols = int(np.ceil((mask_coords[2]-mask_coords[0]) / tf[0]))
+                    num_rows = int(np.ceil((mask_coords[1]-mask_coords[3]) / tf[4]))
+                    #print("mask dimensions : ", (num_cols, num_rows))
+                    #print("Mask : ", geom.bounds)
+                    # All images are padded to fit the geometry of the mask
+                    if not os.path.exists(os.path.join(path_in, "_temp")):
+                        os.mkdir(os.path.join(path_in, "_temp"))
+                    elif os.path.exists(os.path.join(path_in, "_temp")) and len(os.path.join(path_in, "_temp")) != 0:
+                        raise ValueError(f"Attempting to create a temp folder in {path_in} but a non-empty folder named '_temp' already exists. Please empty it or rename it")
+                    for i in range(len(files)) :
+                        file = files[i]
+                        rast = rasterio.open(os.path.join(path_in, file))
+                        img = rast.read()
+                        #print("image shape : ", img.shape)
 
-                    # Copy the smaller raster into the padded data array
-                    padded_data[:, window.row_off : window.row_off+window.height, window.col_off : window.col_off+window.width] = img
-                    # Update the metadata for the padded raster
-                    target_tf = rasterio.Affine(list(rast.meta.copy()['transform'])[0], 0.0, mask_coords[0], 0.0, list(rast.meta.copy()['transform'])[4], mask_coords[3])
-                    profile = rast.profile
-                    profile.update(width=padded_data.shape[2], height=padded_data.shape[1], transform=target_tf,
-                                    bounds=geom.bounds, count = band_count[i])
-                    #print("padded img shape : ", padded_data.shape)
-                    out_path = os.path.join(path_in, "temp/", f"{file.split('.')[0]}.tif")
-                    #files[i] = f"{file.split('.')[0]}_temp.tif"
-                    rast.close()
-                    # Write the padded data to a new raster file
-                    with rasterio.open(out_path, "w", **profile) as dst:
-                        dst.write(padded_data)
-                        dst.close()
-                path_in = os.path.join(path_in, "temp/")
-                rm_temp_files=True
-            try:
+                        padded_data = np.ones((band_count[i], num_rows, num_cols), dtype=img.dtype)*255
+                        
+                        # Calculate the offset to pad the smaller raster
+                        row_offset = int((geom.bounds[3] - rast.bounds.top) / abs(rast.res[0]))
+                        col_offset = int((rast.bounds.left - geom.bounds[0]) / abs(rast.res[1]))
+                        
+                        # Define the window to copy the smaller raster into the padded data array
+                        window = Window(col_offset, row_offset, img.shape[2], img.shape[1])
+
+                        # Copy the smaller raster into the padded data array
+                        padded_data[:, window.row_off : window.row_off+window.height, window.col_off : window.col_off+window.width] = img
+                        # Update the metadata for the padded raster
+                        target_tf = rasterio.Affine(list(rast.meta.copy()['transform'])[0], 0.0, mask_coords[0], 0.0, list(rast.meta.copy()['transform'])[4], mask_coords[3])
+                        profile = rast.profile
+                        profile.update(width=padded_data.shape[2], height=padded_data.shape[1], transform=target_tf,
+                                        bounds=geom.bounds, count = band_count[i])
+                        #print("padded img shape : ", padded_data.shape)
+                        out_path = os.path.join(tmp_path, f"{file.split('.')[0]}.tif")
+                        #files[i] = f"{file.split('.')[0]}_temp.tif"
+                        rast.close()
+                        # Write the padded data to a new raster file
+                        with rasterio.open(out_path, "w", **profile) as dst:
+                            dst.write(padded_data)
+                            dst.close()
+                    path_in = tmp_path
+                    
+                    rm_temp_files=True
+
                 first_file = files[0]
-                harmonize_crs(os.path.join(path_in, first_file), ref_filepath, compress_lzw=compress_lzw)
+                first_file_path = os.path.join(path_in, first_file)
+                first_file_path, corr = harmonize_crs(first_file_path, ref_filepath, compress_lzw=compress_lzw)
+                if corr:
+                    rm_temp_files = True
                 path_out = os.path.join(out_dir_path, first_file.split('.')[0] + f"{suffix}.tif")
-                CR_info = call_arosics(os.path.join(path_in, first_file), ref_filepath, path_out=path_out, corr_type=corr_type, mp=mp, window_size=window_size, window_pos=window_pos, max_shift=max_shift, max_iter=max_iter, min_reliability=min_reliability, grid_res=grid_res, save_vector_plot=save_vector_plot, save_data=save_data)
+                CR_info = call_arosics(first_file_path, ref_filepath, path_out=path_out, corr_type=corr_type, mp=mp, window_size=window_size, window_pos=window_pos, max_shift=max_shift, max_iter=max_iter, min_reliability=min_reliability, grid_res=grid_res, save_vector_plot=save_vector_plot, save_data=save_data)
 
                 for file in files[1:]:
                     current_file_path = os.path.join(path_in, file)
-                    harmonize_crs(current_file_path, ref_filepath, check_ref=False, compress_lzw=compress_lzw)
+                    current_file_path, corr = harmonize_crs(current_file_path, ref_filepath, compress_lzw=compress_lzw)
+                    if corr:
+                        rm_temp_files = True
                     path_out = os.path.join(out_dir_path, file.split('.')[0] + f"{suffix}.tif")              #f'_aligned_{corr_type}.tif'
                     DS = DESHIFTER(current_file_path, CR_info, path_out=path_out, fmt_out="GTIFF")
                     DS.correct_shifts()
-            finally:
-                # Deletes temp files even if an error occurs
-                if rm_temp_files and "temp" in path_in:             # additionnal verif just to be sure
-                    shutil.rmtree(path_in)
-            return CR_info
+        else:
+            raise ValueError(f"The specified path '{path_in}' is not a file nor a directory.")
+        
+    finally:
+        print("rm temp files : ", rm_temp_files)
+        print("tmp_path : ", tmp_path)
+        # Deletes temp files even if an error occurs
+        if rm_temp_files and "_temp" in tmp_path:             # additionnal verif just to be sure
+            shutil.rmtree(tmp_path)
+    return CR_info
+
     
-    else:
-        raise ValueError(f"The specified path '{path_in}' is not a file nor a directory.")
+    
     
     
 
