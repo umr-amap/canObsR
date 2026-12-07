@@ -139,17 +139,76 @@ def aggregate_mosaic(src, dst, res=0.5, indices=None, extent=None, min_coverage=
     return {'cells': int(np.isfinite(out[0]).sum()), 'hectares': round(float(np.isfinite(out[0]).sum()) * res * res / 1e4, 2)}
 
 
+def aggregate_dem(src, dst, res=0.5, extent=None, min_coverage=0.5, strip_rows=2048):
+    """
+    Writes `dst`: the elevation model `src` aggregated to `res` metres on the grid `extent` (as aggregate_mosaic()):
+    one band 'elevation', mean of the valid pixels of each cell, float32, no data = NaN.
+    """
+    from osgeo import gdal
+    gdal.UseExceptions()
+    ds = gdal.Open(src)
+    gt = ds.GetGeoTransform()
+    if abs(gt[2]) > 0 or abs(gt[4]) > 0:
+        raise ValueError(f'{src}: rotated rasters are not supported')
+    W, H = ds.RasterXSize, ds.RasterYSize
+    band = ds.GetRasterBand(1)
+    nd = band.GetNoDataValue()
+    if extent is None:
+        extent = snapped_extent([src], res)
+    xmin, ymin, xmax, ymax = extent
+    nc, nr = int(round((xmax - xmin) / res)), int(round((ymax - ymin) / res))
+    sums = np.zeros(nr * nc, np.float64)
+    cnt = np.zeros(nr * nc, np.uint32)
+    col = np.floor((gt[0] + (np.arange(W) + 0.5) * gt[1] - xmin) / res).astype(np.int64)
+    row = np.floor((ymax - (gt[3] + (np.arange(H) + 0.5) * gt[5])) / res).astype(np.int64)
+    okc = (col >= 0) & (col < nc)
+    for r0 in range(0, H, strip_rows):
+        h = min(strip_rows, H - r0)
+        z = band.ReadAsArray(0, r0, W, h).astype(np.float64)
+        valid = np.isfinite(z)
+        if nd is not None:
+            valid &= z != nd
+        rr = row[r0:r0 + h]
+        valid &= ((rr >= 0) & (rr < nr))[:, None] & okc[None, :]
+        if not valid.any():
+            continue
+        cell = (rr[:, None] * nc + col[None, :])[valid]
+        sums += np.bincount(cell, weights=z[valid], minlength=nr * nc)
+        cnt += np.bincount(cell, minlength=nr * nc).astype(np.uint32)
+    proj = ds.GetProjection()
+    ds = None
+    full = (res / abs(gt[1])) * (res / abs(gt[5]))
+    with np.errstate(divide='ignore', invalid='ignore'):
+        out = (sums / cnt).astype(np.float32)
+    out[cnt < max(1, min_coverage * full)] = np.nan
+    tmp = dst + '.tmp.tif'
+    o = gdal.GetDriverByName('GTiff').Create(tmp, nc, nr, 1, gdal.GDT_Float32, GTIFF_OPTIONS)
+    o.SetGeoTransform((xmin, res, 0, ymax, 0, -res))
+    o.SetProjection(proj)
+    b = o.GetRasterBand(1)
+    b.WriteArray(out.reshape(nr, nc))
+    b.SetNoDataValue(float('nan'))
+    b.SetDescription('elevation')
+    o = None
+    os.replace(tmp, dst)
+    return {'cells': int(np.isfinite(out).sum()), 'hectares': round(float(np.isfinite(out).sum()) * res * res / 1e4, 2)}
+
+
 def _label(res):
     return f'{res * 100:g}cm' if res < 1 else f'{res:g}m'
 
 
 def aggregate_series(mosaics_dir, out_dir, resolution=0.5, indices=None, common_extent=True, min_coverage=0.5,
-                     background=(255, 0), overwrite=False, epochs=None, suffix=None):
+                     background=(255, 0), overwrite=False, epochs=None, suffix=None, dem_dir=None, provenance=None):
     """
     aggregate_mosaic() for all the .tif of mosaics_dir: out_dir/<name>_<suffix>.tif (suffix: '50cm' for 0.5 m).
     common_extent: all the outputs on the same grid (union of the extents), directly stackable.
-    Returns a list of dicts (file, output, status, hectares, seconds).
+    dem_dir: elevation models of the mosaics (same file names), aggregated in out_dir/dem/<name>_<suffix>.tif on the
+    same grid as the mosaics.
+    Returns a list of dicts (file, output, status, hectares, seconds, dem).
     """
+    from . import provenance as prov
+    versions_txt = prov.text(provenance)
     t_start = time.time()
     indices = _check_indices(indices)
     os.makedirs(out_dir, exist_ok=True)
@@ -160,32 +219,68 @@ def aggregate_series(mosaics_dir, out_dir, resolution=0.5, indices=None, common_
         raise ValueError(f'No .tif in {mosaics_dir}')
     suffix = suffix or _label(resolution)
     paths = [os.path.join(mosaics_dir, f) for f in files]
-    extent = snapped_extent(paths, resolution) if common_extent else None
+    dems = {}
+    if dem_dir:
+        dems = {f: os.path.join(dem_dir, f) for f in files if os.path.isfile(os.path.join(dem_dir, f))}
+        os.makedirs(os.path.join(out_dir, 'dem'), exist_ok=True)
+        print(f'Elevation models: {len(dems)}/{len(files)} found in {dem_dir}', flush=True)
+    extent = snapped_extent(paths + list(dems.values()), resolution) if common_extent else None
     print(f'{len(files)} mosaics -> {out_dir}: {resolution} m, bands R, G, B'
           + (', ' + ', '.join(indices) if indices else '')
           + (f'; common grid {extent[2] - extent[0]:.0f} x {extent[3] - extent[1]:.0f} m' if extent else ''), flush=True)
     rows, durations = [], []
+    params = {'resolution': resolution, 'indices': indices, 'common_extent': common_extent,
+              'min_coverage': min_coverage, 'background': list(background)}
     for k, (f, p) in enumerate(zip(files, paths), 1):
         out = os.path.join(out_dir, f'{os.path.splitext(f)[0]}_{suffix}.tif')
+        dem_st = _aggregate_dem_of(f, dems, out_dir, suffix, resolution, extent, min_coverage, overwrite,
+                                   versions_txt, params) if dem_dir else ''
         if os.path.isfile(out) and not overwrite:
-            rows.append({'file': p, 'output': out, 'status': 'exists', 'hectares': None, 'seconds': 0})
+            rows.append({'file': p, 'output': out, 'status': 'exists', 'hectares': None, 'seconds': 0, 'dem': dem_st})
             continue
         t0 = time.time()
         try:
             st = aggregate_mosaic(p, out, resolution, indices, extent, min_coverage, background)
+            prov.stamp(out, 'AGGREGATE', {'source': p, 'versions': versions_txt, 'parameters': params,
+                                          'bands': ['R', 'G', 'B'] + indices},
+                       lambda x: print(x, flush=True), inherit_from=p)
             durations.append(time.time() - t0)
             left = sum(durations) / len(durations) * (len(files) - k)
             print(f'[{k}/{len(files)}] {os.path.basename(out)}: {st["hectares"]} ha, {time.time() - t0:.0f} s'
                   f'; remaining about {left / 60:.0f} min', flush=True)
             rows.append({'file': p, 'output': out, 'status': 'done', 'hectares': st['hectares'],
-                         'seconds': round(time.time() - t0)})
+                         'seconds': round(time.time() - t0), 'dem': dem_st})
         except KeyboardInterrupt:
             raise
         except Exception as e:  # noqa: BLE001 - reported, next mosaic
             print(f'[{k}/{len(files)}] {f}: FAILED: {type(e).__name__}: {e}', flush=True)
             rows.append({'file': p, 'output': out, 'status': 'failed', 'hectares': None,
-                         'seconds': round(time.time() - t0), 'message': f'{type(e).__name__}: {e}'})
+                         'seconds': round(time.time() - t0), 'message': f'{type(e).__name__}: {e}', 'dem': dem_st})
     n_ok = sum(r['status'] in ('done', 'exists') for r in rows)
+    if dem_dir:
+        n_dem = sum(r['dem'] in ('done', 'exists') for r in rows)
+        print(f'{n_dem}/{len(files)} aggregated elevation models in {os.path.join(out_dir, "dem")}', flush=True)
     print(f'{n_ok}/{len(files)} aggregated mosaics in {out_dir} ({(time.time() - t_start) / 60:.0f} min for this run)',
           flush=True)
     return rows
+
+
+def _aggregate_dem_of(f, dems, out_dir, suffix, resolution, extent, min_coverage, overwrite, versions_txt, params):
+    """Elevation model of mosaic f aggregated in out_dir/dem: 'done', 'exists', 'no elevation model' or 'failed: ...'."""
+    from . import provenance as prov
+    if f not in dems:
+        return 'no elevation model'
+    out = os.path.join(out_dir, 'dem', f'{os.path.splitext(f)[0]}_{suffix}.tif')
+    if os.path.isfile(out) and not overwrite:
+        return 'exists'
+    try:
+        st = aggregate_dem(dems[f], out, resolution, extent, min_coverage)
+        prov.stamp(out, 'AGGREGATE', {'source': dems[f], 'versions': versions_txt, 'parameters': params,
+                                      'bands': ['elevation']}, lambda x: print(x, flush=True), inherit_from=dems[f])
+        print(f'    elevation model {os.path.basename(out)}: {st["hectares"]} ha', flush=True)
+        return 'done'
+    except KeyboardInterrupt:
+        raise
+    except Exception as e:  # noqa: BLE001 - reported, next one
+        print(f'    elevation model of {f}: FAILED: {type(e).__name__}: {e}', flush=True)
+        return f'failed: {type(e).__name__}: {e}'

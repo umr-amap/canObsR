@@ -23,8 +23,10 @@ import time
 
 DATE_RE = re.compile(r'(?<!\d)(\d{4})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?!\d)')
 GTIFF_OPTIONS = ['COMPRESS=LZW', 'BIGTIFF=IF_SAFER', 'TILED=YES']
-JOURNAL_FIELDS = ['epoch', 'date', 'chunk', 'file', 'reference', 'transform_from', 'method', 'status', 'n_points',
-                  'reliability', 'shift_x_m', 'shift_y_m', 'shift_max_m', 'coverage_ha', 'seconds', 'message']
+JOURNAL_FIELDS = ['epoch', 'date', 'chunk', 'file', 'reference', 'transform_from', 'method', 'status', 'n_candidates',
+                  'n_points', 'rejected_pct', 'reliability', 'shift_x_m', 'shift_y_m', 'shift_max_m', 'coverage_ha',
+                  'seconds', 'message', 'dem', 'versions']
+QUALITY_FIELDS = ('n_candidates', 'n_points', 'rejected_pct', 'reliability', 'shift_x_m', 'shift_y_m', 'shift_max_m')
 
 
 def log(*a):
@@ -91,11 +93,38 @@ def _write_error(e, path):
                           'QGIS). GDAL: ' + msg.splitlines()[0])
 
 
-def grey_reference(src, dst, res=0.5):
+def srs_of(path):
+    """Coordinate system of a raster (osr.SpatialReference), None if it has none."""
+    from osgeo import gdal, osr
+    ds = gdal.Open(path)
+    wkt = ds.GetProjection()
+    ds = None
+    if not wkt:
+        return None
+    srs = osr.SpatialReference()
+    srs.ImportFromWkt(wkt)
+    srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    return srs
+
+
+def srs_name(srs):
+    """'EPSG:32622' (or the name of the system) for the messages."""
+    if srs is None:
+        return 'no coordinate system'
+    code = srs.GetAuthorityCode(None)
+    return f'{srs.GetAuthorityName(None)}:{code}' if code else (srs.GetName() or 'unknown system')
+
+
+def same_srs(a, b):
+    return a is not None and b is not None and bool(a.IsSame(b))
+
+
+def grey_reference(src, dst, res=0.5, dst_srs=None):
     """
     Writes the reference version of a raster: aggregated (mean) to res metres, one band (mean of the 3 first bands
-    of an RGB raster; band 1 of a single-band raster). RGB: white background (255) = no data. Returns the area
-    with data, in hectares.
+    of an RGB raster; band 1 of a single-band raster). RGB: white background (255) = no data. dst_srs (WKT): made in
+    this coordinate system (reprojection of a reference in another system), default the one of src. Returns the
+    area with data, in hectares.
     """
     import numpy as np
     from osgeo import gdal
@@ -108,7 +137,7 @@ def grey_reference(src, dst, res=0.5):
         nodata = b1.GetNoDataValue()
         nodata = 255 if nodata is None else nodata
         gdal.Warp(tmp, ds, xRes=res, yRes=res, resampleAlg='average', srcNodata=nodata, dstNodata=nodata,
-                  warpOptions=['UNIFIED_SRC_NODATA=YES'], creationOptions=GTIFF_OPTIONS,
+                  warpOptions=['UNIFIED_SRC_NODATA=YES'], creationOptions=GTIFF_OPTIONS, dstSRS=dst_srs,
                   srcAlpha=nb == 4 and ds.GetRasterBand(4).GetColorInterpretation() == gdal.GCI_AlphaBand)
         t = gdal.Open(tmp)
         arr = np.stack([t.GetRasterBand(i + 1).ReadAsArray().astype(np.float32) for i in range(3)])
@@ -119,7 +148,7 @@ def grey_reference(src, dst, res=0.5):
         out_nd, dtype = 255, gdal.GDT_Byte
     else:
         nodata = b1.GetNoDataValue()
-        gdal.Warp(tmp, ds, xRes=res, yRes=res, resampleAlg='average', srcNodata=nodata,
+        gdal.Warp(tmp, ds, xRes=res, yRes=res, resampleAlg='average', srcNodata=nodata, dstSRS=dst_srs,
                   dstNodata=-9999 if nodata is None else nodata, creationOptions=GTIFF_OPTIONS,
                   outputType=gdal.GDT_Float32)
         t = gdal.Open(tmp)
@@ -182,8 +211,8 @@ def coregister(ref, target, out, grid_res=200, window_size=200, max_shift=60, ma
     if points_csv:
         tab.to_csv(points_csv, index=False)
     if n < min_points:
-        raise RuntimeError(f'only {n} valid tie points (minimum {min_points}): mosaic too different from the reference '
-                           f'(clouds, other season, little overlap?)')
+        raise RuntimeError(f'only {n} valid tie points of {len(tab)} candidates (minimum {min_points}): mosaic too '
+                           f'different from the reference (clouds, other season, little overlap?)')
     crl.correct_shifts()
     os.replace(tmp, out)
     info = crl.coreg_info
@@ -196,7 +225,15 @@ def coregister(ref, target, out, grid_res=200, window_size=200, max_shift=60, ma
                  'mean_shifts_px': {k: float(v) for k, v in info['mean_shifts_px'].items()},
                  'mean_shifts_map': {k: float(v) for k, v in info['mean_shifts_map'].items()},
                  'nodata': s_nd}
-    stats = {'n_points': n, 'shift_x_m': round(float(np.median(ok['X_SHIFT_M'])), 3),
+    n_cand = int(len(tab))
+    rel = None
+    if 'RELIABILITY' in ok and n:
+        r = ok['RELIABILITY'][ok['RELIABILITY'] != crl.outFillVal]
+        rel = round(float(np.median(r)), 1) if len(r) else None
+    stats = {'n_candidates': n_cand, 'n_points': n,
+             'rejected_pct': round(100 * (1 - n / n_cand), 1) if n_cand else '',
+             'reliability': '' if rel is None else rel,
+             'shift_x_m': round(float(np.median(ok['X_SHIFT_M'])), 3),
              'shift_y_m': round(float(np.median(ok['Y_SHIFT_M'])), 3),
              'shift_max_m': round(float(np.max(np.abs(ok['ABS_SHIFT']))), 3)}
     return stats, transform
@@ -252,22 +289,27 @@ def coregister_global(ref, target, out, window_size=512, window_pos=None, max_sh
     dx, dy = float(c.x_shift_map), float(c.y_shift_map)
     _shift_copy(target, out, dx, dy)
     transform = {'type': 'global', 'x_shift_map': dx, 'y_shift_map': dy}
-    stats = {'n_points': '', 'reliability': round(rel, 1) if rel is not None else '',
+    stats = {'n_candidates': '', 'n_points': '', 'rejected_pct': '', 'reliability': round(rel, 1) if rel is not None else '',
              'shift_x_m': round(dx, 3), 'shift_y_m': round(dy, 3), 'shift_max_m': round((dx ** 2 + dy ** 2) ** 0.5, 3)}
     return stats, transform
 
 
 def apply_transform(transform, target, out, n_cores=None, resampling='cubic'):
     """
-    Applies the transformation measured on another mosaic of the same Time-SIFT chunk (same geometry) to `target`:
-    global: the same shift of the origin; local: the tie points, in map coordinates, are converted to pixel
-    coordinates of this mosaic, then AROSICS warps it.
+    Applies the transformation measured on another mosaic of the same Time-SIFT chunk (same geometry) to `target`
+    (an orthomosaic, or an elevation model of the same date): global: the same shift of the origin; local: the tie
+    points, in map coordinates, are converted to pixel coordinates of this raster, then AROSICS warps it.
     """
     if transform.get('type') == 'global':
         _shift_copy(target, out, transform['x_shift_map'], transform['y_shift_map'])
         return
     from arosics import DESHIFTER
     from osgeo import gdal
+    ds = gdal.Open(target)
+    nodata = ds.GetRasterBand(1).GetNoDataValue()
+    if nodata is None:
+        nodata = transform.get('nodata', 255) if ds.RasterCount >= 3 else -9999
+    ds = None
     gt = _geotransform(target)
     det = gt[1] * gt[5] - gt[2] * gt[4]
     gcps = []
@@ -283,7 +325,7 @@ def apply_transform(transform, target, out, n_cores=None, resampling='cubic'):
     tmp = out + '.tmp.tif'
     from .resources import with_fewer_processes
     with_fewer_processes(lambda k: DESHIFTER(target, info, path_out=tmp, fmt_out='GTIFF', out_crea_options=GTIFF_OPTIONS,
-                                             nodata=transform.get('nodata', 255), align_grids=False,
+                                             nodata=nodata, align_grids=False,
                                              resamp_alg=resampling, CPUs=k, q=True).correct_shifts(),
                          n_cpus(n_cores, (target,)), log=log)
     os.replace(tmp, out)
@@ -328,7 +370,7 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
                  min_ref_coverage=0.9, grid_res=200, window_size=200, max_shift=60, max_iter=100, n_cores=None,
                  min_points=10, resampling='cubic', overwrite=False, on_error='continue', epochs=None,
                  plan=None, share_by_chunk=True, max_candidates=3, max_memory_gb='auto', method='local',
-                 window_pos=None, min_reliability=50):
+                 window_pos=None, min_reliability=50, dem_dir=None, provenance=None):
     """
     Aligns all the dated mosaics of mosaics_dir; results in out_dir (same file names), with align_journal.csv,
     the tie points (tie_points/), the transformations (transforms/) and the grey references (_references/).
@@ -336,12 +378,30 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
     Mosaics of the same Time-SIFT chunk (plan.csv of generate_mosaics) have the same geometry: with share_by_chunk,
     the transformation is measured once per chunk and reference, on its mosaic covering the largest area (or the
     next ones, up to max_candidates, if it fails), then applied to the other mosaics of the chunk.
+    dem_dir: folder of the elevation models of the mosaics (same file names): each is moved with the transformation
+    of its orthomosaic, in out_dir/dem. The inputs are never modified: out_dir must not be mosaics_dir (or inside it).
     Returns the journal (list of dicts).
     """
     global N_CORES, MAX_MEMORY_GB
     N_CORES, MAX_MEMORY_GB = n_cores or 'auto', max_memory_gb
     t_start = time.time()
+    _check_not_inside(out_dir, mosaics_dir)
+    if dem_dir:
+        _check_not_inside(os.path.join(out_dir, 'dem'), dem_dir)
     os.makedirs(out_dir, exist_ok=True)
+    from . import provenance as prov
+    versions_txt = prov.text(provenance, arosics=True)
+    params = {'method': method, 'mode': mode, 'ref_resolution': ref_resolution, 'max_shift': max_shift,
+              'max_iter': max_iter, 'resampling': resampling}
+    params.update({'grid_res': grid_res, 'window_size': window_size, 'min_points': min_points} if method == 'local'
+                  else {'window_size': window_size, 'window_pos': window_pos, 'min_reliability': min_reliability})
+
+    def stamp(path, m, rec):
+        """provenance of an aligned file in its metadata"""
+        items = {'source': m[2], 'reference': rec.get('reference'), 'transform_from': rec.get('transform_from'),
+                 'status': rec.get('status'), 'versions': versions_txt, 'parameters': params}
+        items.update({k: rec.get(k) for k in QUALITY_FIELDS})
+        prov.stamp(path, 'ALIGN', items, log, inherit_from=m[2])
     d_ref, d_pts, d_tr = (os.path.join(out_dir, x) for x in ('_references', 'tie_points', 'transforms'))
     for d in (d_ref, d_pts, d_tr):
         os.makedirs(d, exist_ok=True)
@@ -358,6 +418,25 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
         raise ValueError("mode must be 'previous', 'fixed' or 'nearest'")
     if mode in ('fixed', 'nearest') and not reference:
         raise ValueError(f"mode '{mode}' needs reference (a raster for 'fixed', a folder of dated rasters for 'nearest')")
+    # coordinate system: one for all the mosaics; a reference in another one is reprojected (its grey version)
+    srs_series = srs_of(mosaics[0][2])
+    if srs_series is None:
+        raise ValueError(f'{mosaics[0][2]} has no coordinate system')
+    other = [m[1] for m in mosaics if not same_srs(srs_of(m[2]), srs_series)]
+    if other:
+        raise ValueError(f'The mosaics are not all in the same coordinate system ({srs_name(srs_series)} for '
+                         f'{mosaics[0][1]}; other for: {", ".join(other[:5])}): align the mosaics of one system at a time')
+    refs_to_check = [reference] if mode in ('fixed', 'previous') and reference else []
+    if mode == 'nearest':
+        refs_to_check = [r[2] for r in list_rasters(reference)]
+    for r in refs_to_check:
+        s_r = srs_of(r)
+        if s_r is None:
+            raise ValueError(f'The reference {r} has no coordinate system: define it (e.g. gdal_edit.py -a_srs) first')
+        if not same_srs(s_r, srs_series):
+            log(f'Reference {os.path.basename(r)} in {srs_name(s_r)}, mosaics in {srs_name(srs_series)}: its grey '
+                f'version is reprojected in {srs_name(srs_series)} (the reference itself is not modified)')
+    log(f'Coordinate system of the mosaics: {srs_name(srs_series)}')
     out_of = lambda m: os.path.join(out_dir, os.path.basename(m[2]))       # noqa: E731
     # disk: each aligned mosaic is about the size of its source (LZW), plus 10 % margin and the small references
     from .resources import disk_free_gb
@@ -375,9 +454,11 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
     def grey(path, tag):
         """grey ref_resolution version of a raster (cached); returns (path, hectares)."""
         g = os.path.join(d_ref, f'{tag}_{ref_resolution}m.tif')
-        if not os.path.isfile(g) or os.path.getmtime(g) < os.path.getmtime(path):
+        if (not os.path.isfile(g) or os.path.getmtime(g) < os.path.getmtime(path)
+                or not same_srs(srs_of(g), srs_series)):
             try:
-                ha = grey_reference(path, g, ref_resolution)
+                ha = grey_reference(path, g, ref_resolution,
+                                    None if same_srs(srs_of(path), srs_series) else srs_series.ExportToWkt())
             except RuntimeError as e:
                 raise _write_error(e, g) from e
         else:
@@ -428,12 +509,15 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
     log(f'{len(mosaics) - n_todo}/{len(mosaics)} mosaics already aligned; {n_todo} to align ({method}, mode {mode}, '
         f'{len(units)} transformation(s))')
     k, durations = 0, []
+    unit_tr = {}                                    # epoch -> file of the transformation of its unit
     measured = {}                                   # unit -> (epoch measured, aligned file) for mode previous
 
     for key in order:
         u = units[key]
         f_tr = os.path.join(d_tr, re.sub(r'[^A-Za-z0-9_.-]', '_', '_'.join(x for x in key if x) or key[0])
                             + ('_global' if method == 'global' else '') + '.json')
+        for m in u:
+            unit_tr[m[1]] = f_tr
         done_rep = next((m for m in u if finished(m[1]) and jr[m[1]].get('transform_from') == m[1]), None)
         if done_rep:
             measured[key] = (done_rep[1], out_of(done_rep), jr[done_rep[1]]['status'])
@@ -466,7 +550,8 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
                     jr[m[1]] = {'epoch': m[1], 'date': m[0], 'chunk': chunk.get(m[1], ''), 'file': out_of(m),
                                 'reference': '', 'transform_from': rep[1], 'method': method, 'status': 'anchor',
                                 'coverage_ha': cover.get(m[1], ''), 'seconds': 0,
-                                'message': 'anchor of the series, not moved'}
+                                'message': 'anchor of the series, not moved', 'versions': versions_txt}
+                    stamp(out_of(m), m, jr[m[1]])
                 k += len(u)
                 log(f'[{k}/{n_todo}] {rep[1]}' + (f' and the {len(u) - 1} other mosaics of {key[0]}' if len(u) > 1 else '')
                     + ': anchor of the series (copied as they are)')
@@ -508,8 +593,10 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
                     json.dump(transform, f)
                 rec_rep = {'epoch': m[1], 'date': m[0], 'chunk': chunk.get(m[1], ''), 'file': out_of(m),
                            'reference': ref_name, 'transform_from': m[1], 'method': method, 'status': 'done',
-                           'coverage_ha': cover.get(m[1], ''), 'seconds': round(time.time() - tm), 'message': ''}
+                           'coverage_ha': cover.get(m[1], ''), 'seconds': round(time.time() - tm), 'message': '',
+                           'versions': versions_txt}
                 rec_rep.update(stats)
+                stamp(out_of(m), m, rec_rep)
                 jr[m[1]] = rec_rep
                 k += 1
                 measured[key] = (m[1], out_of(m), 'done')
@@ -526,7 +613,7 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
                         jr[m[1]] = {'epoch': m[1], 'date': m[0], 'chunk': chunk.get(m[1], ''), 'file': out_of(m),
                                     'reference': ref_name, 'transform_from': '', 'method': method, 'status': 'failed',
                                     'coverage_ha': cover.get(m[1], ''), 'seconds': round(time.time() - t0),
-                                    'message': ' | '.join(errors)}
+                                    'message': ' | '.join(errors), 'versions': versions_txt}
                 log(f'FAILED: no transformation for {key[0]} ({len(u)} mosaic(s)): ' + ' | '.join(errors))
                 _write_journal(f_journal, jr)
                 if on_error == 'stop':
@@ -539,7 +626,8 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
                 continue
             tm = time.time()
             rec = {'epoch': m[1], 'date': m[0], 'chunk': chunk.get(m[1], ''), 'file': out_of(m), 'reference': ref_name,
-                   'transform_from': done_rep[1], 'method': method, 'coverage_ha': cover.get(m[1], '')}
+                   'transform_from': done_rep[1], 'method': method, 'coverage_ha': cover.get(m[1], ''),
+                   'versions': versions_txt}
             try:
                 if transform is None:                  # anchor unit
                     shutil.copy2(m[2], out_of(m))
@@ -547,6 +635,7 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
                 else:
                     apply_transform(transform, m[2], out_of(m), n_cores=n_cores, resampling=resampling)
                     rec.update(status='done', message=f'transformation of {done_rep[1]} (same chunk)')
+                stamp(out_of(m), m, rec)
             except KeyboardInterrupt:
                 raise
             except Exception as ex:  # noqa: BLE001 - recorded in the journal
@@ -564,12 +653,75 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
         left = (n_todo - k) * sum(durations) / len(durations)
         log(f'    remaining about {_fmt(left)}')
 
+    if dem_dir:
+        _align_dems(mosaics, jr, dem_dir, out_dir, unit_tr, n_cores, versions_txt, params)
+        _write_journal(f_journal, jr)
+
     rows = [{f: jr[m[1]].get(f, '') for f in JOURNAL_FIELDS} for m in mosaics if m[1] in jr]
     failed = [r for r in rows if r['status'] == 'failed']
     log(f'Alignment: {len(rows) - len(failed)}/{len(mosaics)} mosaics aligned'
         + (f', {len(failed)} failed: ' + ', '.join(r['epoch'] for r in failed) if failed else '')
         + f' ({_fmt(time.time() - t_start)} for this run). Journal: {f_journal}')
     return rows
+
+
+def _check_not_inside(out, src):
+    """The inputs are never overwritten: out must not be src, nor a folder inside it."""
+    o, i = os.path.normcase(os.path.realpath(out)), os.path.normcase(os.path.realpath(src))
+    if o == i or o.startswith(i.rstrip(os.sep) + os.sep):
+        raise ValueError(f'The output folder {out} is the folder of the inputs ({src}) or inside it: the outputs would '
+                         f'replace the inputs. Give another output folder.')
+
+
+def _align_dems(mosaics, jr, dem_dir, out_dir, unit_tr, n_cores, versions_txt, params):
+    """
+    Elevation model of each aligned mosaic (same file name in dem_dir) moved with the transformation of its
+    orthomosaic (same date, same geometry), in out_dir/dem; resampled bilinearly (local method). Column 'dem' of the
+    journal: done, no elevation model, failed: <error>. Redone when the orthomosaic was aligned again.
+    """
+    import json
+    from . import provenance as prov
+    d_out = os.path.join(out_dir, 'dem')
+    os.makedirs(d_out, exist_ok=True)
+    todo = [m for m in mosaics if jr.get(m[1], {}).get('status') in ('done', 'anchor')]
+    log(f'Elevation models ({dem_dir}): moved like their orthomosaic -> {d_out}')
+    n_done = 0
+    for m in todo:
+        rec = jr[m[1]]
+        src = os.path.join(dem_dir, os.path.basename(m[2]))
+        out = os.path.join(d_out, os.path.basename(m[2]))
+        if not os.path.isfile(src):
+            rec['dem'] = 'no elevation model'
+            continue
+        if (rec.get('dem') == 'done' and os.path.isfile(out) and os.path.isfile(rec.get('file', ''))
+                and os.path.getmtime(out) >= os.path.getmtime(rec['file'])):
+            continue
+        tm = time.time()
+        try:
+            if rec['status'] == 'anchor':
+                shutil.copy2(src, out)
+            else:
+                with open(unit_tr[m[1]], encoding='utf-8') as f:
+                    transform = json.load(f)
+                apply_transform(transform, src, out, n_cores=n_cores, resampling='bilinear')
+            rec['dem'] = 'done'
+            prov.stamp(out, 'ALIGN', {'source': src, 'transform_from': rec.get('transform_from'),
+                                      'reference': rec.get('reference'), 'status': rec['status'],
+                                      'versions': versions_txt, 'parameters': params,
+                                      'note': 'elevation model moved with the transformation of its orthomosaic'},
+                       log, inherit_from=src)
+            n_done += 1
+            log(f'    {m[1]}: elevation model {"copied (anchor)" if rec["status"] == "anchor" else "moved"} '
+                f'({time.time() - tm:.0f} s)')
+        except KeyboardInterrupt:
+            raise
+        except Exception as ex:  # noqa: BLE001 - recorded in the journal, next one
+            rec['dem'] = f'failed: {type(ex).__name__}: {ex}'.replace('\n', ' ')
+            log(f'    {m[1]}: elevation model FAILED: {rec["dem"]}')
+            if os.path.isfile(out + '.tmp.tif'):
+                os.remove(out + '.tmp.tif')
+    n_no = sum(jr[m[1]].get('dem') == 'no elevation model' for m in todo)
+    log(f'Elevation models: {n_done} moved in this run' + (f', {n_no} mosaic(s) without elevation model' if n_no else ''))
 
 
 def _days(a, b):

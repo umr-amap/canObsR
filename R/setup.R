@@ -373,7 +373,8 @@ canobs_setup <- function(envname = "canobs", conda = "auto", conda_dir = NULL, o
    py <- .env_python_of(envdir)
    if (is.null(py)) stop("No Python in the environment ", envdir, ": run canobs_setup(reinstall = TRUE).", call. = FALSE)
    .say("ok", "Python of the environment: ", py)
-   pyrun <- function(args, echo = FALSE) .run(py, args, echo = echo, env = .env_vars(envdir))
+   .check_python_exe(py)
+   pyrun <- function(args, echo = FALSE) .run(py, c("-P", args), echo = echo, env = .env_vars(envdir))
 
    # 3. canobspy ----------------------------------------------------------------------------------------
    .say("step", "3/6 canobspy (Python part of canobsR)")
@@ -975,7 +976,11 @@ canobs_sitrep <- function() {
    .say("info", "installed on ", cfg$date, " with canobsR ", cfg$canobsR, "; log: ", cfg$log)
    .say(if (file.exists(cfg$conda)) "ok" else "ko", "conda: ", cfg$conda)
    ok_py <- !is.null(cfg$python) && file.exists(cfg$python)
-   .say(if (ok_py) "ok" else "ko", "Python environment '", cfg$envname, "': ", cfg$python)
+   if (ok_py && isTRUE(file.size(cfg$python) == 0)) {
+      ok_py <- FALSE
+      .say("ko", "Python environment '", cfg$envname, "': ", cfg$python, " is an EMPTY file (damaged environment): ",
+           "canobsR::canobs_setup(reinstall = TRUE) rebuilds it")
+   } else .say(if (ok_py) "ok" else "ko", "Python environment '", cfg$envname, "': ", cfg$python)
    if (ok_py) {
       r <- tryCatch(.canobs_python(c("-m", "canobspy", "info"), echo = FALSE), error = function(e) NULL)
       v <- tryCatch(jsonlite::fromJSON(utils::tail(strsplit(r$stdout, "\n")[[1]], 1)), error = function(e) NULL)
@@ -983,6 +988,12 @@ canobs_sitrep <- function() {
          .say("ok", "canobspy ", v$canobspy, ", Python ", v$python, ", GDAL ", v$gdal, ", AROSICS ", v$arosics,
               if (!is.null(v$metashape)) paste0(", Metashape ", v$metashape,
                                                 if (isTRUE(v$metashape_activated)) " (licence activated)" else " (NO ACTIVATED LICENCE)"))
+      }
+      if (!is.null(v$canobspy_path)) {
+         if (.same_dir(v$canobspy_path, .canobspy_dir())) .say("ok", "canobspy loaded from the package: ", v$canobspy_path)
+         else .say("ko", "canobspy loaded from ", v$canobspy_path, ", NOT from the installed canobsR (",
+                   .canobspy_dir(), "): another copy is found first (PYTHONPATH, or a canobspy installed in the ",
+                   "environment). Remove it.")
       }
    }
    r <- tryCatch(.canobs_python(c("-c", paste0(

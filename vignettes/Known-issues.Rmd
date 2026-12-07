@@ -33,6 +33,34 @@ institution). **Detected.** `canobs_setup()` tries again with the system certifi
 `repo.prefix.dev`, which installed the environment on a Linux laptop where conda-forge gave these errors. If
 every source fails, see the [installation guide](Installation-guide.html#troubleshooting).
 
+### The Python of the environment is an empty file, or the conda cache is damaged
+
+**Cause.** Seen with the version before 1.0: `python.exe` of the environment had become a file of 0 byte (a disk or
+conda cache problem), and repairing it by hand needed an offline installation.
+
+**Solution.** Rebuild the environment rather than repairing it: `canobsR::canobs_setup(reinstall = TRUE)`.
+
+**Detected.** `canobs_sitrep()` and every call to Python say when the Python of the environment is an empty file,
+with this command.
+
+### `proj.db` not found, or GDAL uses the files of another conda environment
+
+**Cause.** Seen with the version before 1.0, where Python ran inside R (reticulate): GDAL looked for its PROJ database
+in another conda environment (`Cannot find proj.db`).
+
+**Not possible any more.** Python runs in a separate process, which receives the PROJ and GDAL folders of its own
+environment; the test of `canobs_setup()` creates a coordinate system from its EPSG code.
+
+### Python loads another copy of canobspy
+
+**Cause.** Seen with the version before 1.0: modules loaded from two places in the same session (a working folder and
+the installed package), with different arguments (`unused arguments (min_reliability = ..., suffix = ...)`).
+
+**Not possible any more.** canobspy is read only from the installed package; Python is started with `-P`, so that a
+folder named `canobspy` in the working directory of R is not used. **Detected.** `canobs_sitrep()` prints the folder of
+the canobspy loaded, and a warning is given if it is not the one of the package (e.g. a copy installed with `pip` in
+the environment); the logs of `generate_mosaics()` and `align_mosaics()` record it.
+
 ## After an update of canobsR
 
 ### `unused argument`, or a function behaves like the old version
@@ -292,6 +320,20 @@ settings, and judge the series after `align_mosaics()`.
 The date is read from the name of the folder, in the format `YYYYMMDD` (for example `RGB_20250101`).
 `check_flights()` lists the folders it cannot read.
 
+### The flight folders are organised by sector, mission, year...
+
+`plan_mosaics()` reads one folder of flight folders. When they are organised otherwise, there is nothing to
+reorganise: make the plan by hand with the **full path** of each flight folder (columns `chunk` and `path`, see
+`?plan_mosaics`, section Plan made or edited by hand). Two flight folders can then have the same name.
+
+### A flight on two days, or a wrong date in a folder name
+
+All the images of a folder make one mosaic, whatever their EXIF dates (`check_flights()` reports the folders whose
+images were taken on several days). When one mosaic is in two folders with different dates, or the date of a folder
+name is wrong, edit the column `epoch` of the plan instead of renaming the folders (`?plan_mosaics`). The images must
+be clean (one folder = the images of one mosaic, no copies): `check_flights()` finds the copies, and
+`generate_mosaics()` stops on them.
+
 ### Two drones, or two cameras, under one name
 
 `check_flights()` reads the camera model in the EXIF of the images. It warns when a folder contains another camera
@@ -307,6 +349,21 @@ another program (antivirus, QGIS). Seen on a server after a chunk of 10 dates, a
 
 **Detected.** `align_mosaics()` now checks the free space before it starts (about the size of the mosaics to
 align), and turns a write error into a message with the free space of the disk.
+
+### Every mosaic fails with a reference in another coordinate system
+
+**Cause.** Seen with the version before 1.0: AROSICS needs the reference and the mosaic in the same coordinate system,
+and the old chain changed the coordinate system written in the files themselves, without reprojecting.
+
+**Not possible any more.** `align_mosaics()` reprojects the grey version of the reference (in `out_dir/_references/`)
+into the system of the mosaics; the reference and the mosaics are only read. A reference without coordinate system
+is refused with a message. `out_dir` must be another folder than `mosaics_dir`.
+
+### Mosaics missing after `align_mosaics()`
+
+The mosaics that could not be aligned (`status` `failed` in `align_journal.csv`) are not in `out_dir`.
+`align_mosaics()` ends with a warning listing them, and `aggregate_mosaics()` with a warning for the files it could
+not aggregate. Run the same command again to retry them (other options: `?align_mosaics`).
 
 ### `BrokenProcessPool` during `align_mosaics()`
 

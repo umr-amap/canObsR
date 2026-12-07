@@ -106,6 +106,10 @@ can be an RGB mosaic or a single-band raster, such as a lidar canopy height mode
 level of the mosaic with the shapes of the crowns of the model. Works best when the reference and the mosaics are
 not too different (season, resolution).
 
+The reference can be in **another coordinate system** than the mosaics (e.g. a lidar model in another EPSG): its grey
+0.5 m version, in `out_dir/_references/`, is then made in the system of the mosaics; the reference itself is not
+modified. A reference without coordinate system is refused (define it first, e.g. with `gdal_edit.py -a_srs`).
+
 ## Mode `"nearest"`: a set of dated references
 
 ```{r}
@@ -117,20 +121,53 @@ align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_refs",
 Each mosaic is aligned on the closest one in time, before or after (the one before if two are as close): useful for
 long series with one reference per year or per season.
 
+## Elevation models: the same transformation as the orthomosaic
+
+With `keep_dem = TRUE`, `generate_mosaics()` also makes the elevation model (DSM) of each date, in the folder `dem`
+next to `orthomosaics`, with the same file names. `dem = TRUE` moves each elevation model with **the transformation
+measured on its orthomosaic**: the two products of a date come from the same reconstruction, so they keep exactly
+the same geometry (the elevation model is not matched on its own).
+
+```{r}
+align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned", dem = TRUE)
+```
+
+The aligned elevation models are written in `out_dir/dem/` (resampled bilinearly with the local method; with the
+global method, only their origin moves). `dem` can also be the path of another folder of elevation models. It can be
+added afterwards: run again with `dem = TRUE`, the mosaics already aligned are not aligned again. Column `dem` of the
+journal: `done`, `no elevation model` or `failed`.
+
 ## Results, interruptions, failures
 
-In `out_dir`: the aligned mosaics, `align_journal.csv`, `tie_points/` (the tie points of each measure: position,
-shift, reliability), `transforms/` (the shifts measured, applied to the other mosaics of the chunk) and `_references/` (the grey 0.5 m references, kept to save time when running again).
+The mosaics of `mosaics_dir` are only read: `out_dir` must be another folder (`align_mosaics()` refuses
+`mosaics_dir` itself or a folder inside it). In `out_dir`: the aligned mosaics, `align_journal.csv`, `tie_points/` (the
+tie points of each measure: position, shift, reliability), `transforms/` (the shifts measured, applied to the other
+mosaics of the chunk), `_references/` (the grey 0.5 m references, kept to save time when running again) and `dem/`
+(with `dem = TRUE`).
 
 ```{r}
 j <- read.csv("D:/bouamir/3_aligned/align_journal.csv")
-j[, c("epoch", "reference", "status", "n_points", "shift_x_m", "shift_y_m")]
+j[, c("epoch", "reference", "status", "n_candidates", "n_points", "rejected_pct", "reliability", "shift_x_m", "shift_y_m")]
 plot(as.Date(as.character(j$date), "%Y%m%d"), sqrt(j$shift_x_m^2 + j$shift_y_m^2),
      xlab = "date", ylab = "median shift corrected (m)")
 ```
 
+Quality of each measure: `n_candidates` (local: tie points of the grid where a match was tried), `n_points` (valid
+tie points), `rejected_pct` (% of the candidates rejected by the filters of AROSICS), `reliability` (% estimated by
+AROSICS: median of the valid tie points for local, of the single window for global), the shifts. The mosaics that
+received the transformation of another mosaic of their chunk (`transform_from`) have no values of their own. The
+number of valid points is not a measure of the accuracy: look at the aligned mosaics in QGIS (swipe between two
+dates).
+
 `status` is `anchor`, `done` or `failed` (with the error in `message`): a mosaic fails when fewer than 10 tie points
 are reliable (clouds, haze, flight over another area, very different season): it is then not used as a reference.
+`align_mosaics()` ends with a **warning** listing the mosaics that failed: they are not in `out_dir`, so the next
+steps do not have them.
+
+**Provenance**: column `versions` of the journal (canobsR and its commit, AROSICS, GDAL), and, in the metadata of
+each aligned GeoTIFF, the source file, the reference, the parameters, the quality of the measure and the versions
+(keys `CANOBS_ALIGN_*`; those of `generate_mosaics()`, `CANOBS_MOSAIC_*`, are kept):
+`terra::describe("D:/bouamir/3_aligned/20220427.tif")`, or QGIS: Properties > Information.
 Like `generate_mosaics()`, **running the same command again resumes** after an interruption and retries the failed
 mosaics only.
 
@@ -142,11 +179,11 @@ Advanced options of `align_mosaics()` (see `?align_mosaics`), with the values us
 |---|---|---|
 | `ref_resolution` | 0.5 | resolution of the grey reference (m) |
 | `min_ref_coverage` | 0.9 | `"previous"`: minimum coverage of a reference, relative to the largest mosaic |
-| `grid_res` | 200 | local: distance between tie points, pixels of the mosaic |
-| `window_size` | 200 (local), 512 (global) | size of the matching windows, pixels of the reference |
+| `grid_res` | 200 | local: distance between tie points, pixels of the mosaic (200 x 0.05 m = 10 m) |
+| `window_size` | 200 (local), 512 (global) | size of the matching windows, pixels of the reference (200 x 0.5 m = 100 m) |
 | `window_pos` | centre of the overlap | global: `c(x, y)` centre of the matching window, map units of the reference |
 | `min_reliability` | 50 | global: reliability of the shift (%) below which the mosaic fails |
-| `max_shift` | 60 | largest shift searched, pixels |
+| `max_shift` | 60 | largest shift searched, pixels of the reference (60 x 0.5 m = 30 m) |
 | `max_iter` | 100 | iterations of the matching |
 | `n_cores` | `"auto"` | parallel processes: processors minus a few, limited by the memory (each process holds a copy of the mosaic band used for matching, ~2.5 GB for 300 ha at 5 cm); an argument of the function |
 | `max_memory_gb` | 75 % of the RAM | memory that AROSICS may use, for `n_cores = "auto"` |
@@ -155,3 +192,9 @@ Advanced options of `align_mosaics()` (see `?align_mosaics`), with the values us
 | `share_by_chunk` | TRUE | one measure per chunk and reference (needs `plan.csv`) |
 | `plan` | found | `plan.csv` of `generate_mosaics()` |
 | `max_candidates` | 3 | mosaics of a chunk tried in turn if the measure fails |
+
+The parameters of AROSICS are in pixels, as in AROSICS itself, but not all of the same image: `grid_res` in pixels of
+the mosaic, `window_size` and `max_shift` in pixels of the grey reference (`ref_resolution`). For a value in metres:
+pixels = metres / pixel size, e.g. a tie point every 25 m on mosaics at 5 cm: `grid_res = 25 / 0.05 = 500`; with
+`ref_resolution = 0.25`, `window_size = 200` covers 50 m instead of 100 m (`?align_mosaics`, section Parameters of
+AROSICS in metres).

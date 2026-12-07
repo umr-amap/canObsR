@@ -34,9 +34,13 @@ def str2bool(v):
         raise argparse.ArgumentTypeError('Boolean value expected.')
 
 
-def add_all_chunks(doc, pathDIR=None, folder_names=None):
+EPOCH_OF = {}      # chunk label (flight folder) -> epoch decided by the plan (column epoch of plan_mosaics())
+
+
+def add_all_chunks(doc, pathDIR=None, folder_names=None, epochs_of=None):
     """
-    Loads all RGB photos into the project, one chunk per subfolder in pathDIR
+    Loads all RGB photos into the project, one chunk per subfolder in pathDIR. folder_names: names of sub-folders
+    of pathDIR, or full paths of flight folders; epochs_of: {folder (as in folder_names): epoch} decided by the plan.
     """
     print(pathDIR)
     #os.chdir(pathDIR)
@@ -49,15 +53,27 @@ def add_all_chunks(doc, pathDIR=None, folder_names=None):
     # We remove all existing chunks and add them one by one
     for chk in doc.chunks:
         doc.remove(chk)
+    EPOCH_OF.clear()
+    used = set()
     for ep in epochs:
-        ep_name, ep_path = ep, os.path.join(pathDIR, ep)
+        ep_path = os.path.join(pathDIR, ep)                 # ep: a name in pathDIR, or a full path
+        ep_name = base = os.path.basename(os.path.normpath(ep))
+        k = 1
+        while ep_name in used:                              # same folder name in two places (full paths)
+            k += 1
+            ep_name = f'{base}_{k}'
+        used.add(ep_name)
+        if epochs_of and epochs_of.get(ep):
+            EPOCH_OF[ep_name] = epochs_of[ep]
+        elif ep_name != base:
+            EPOCH_OF[ep_name] = epoch_of_folder(base) or base
         add_TimeSIFT_chunk(doc, ep_path = ep_path, epoch_name = ep_name)
 
 
 def _cam_epoch(label):
     """Epoch of a camera labelled '<flight folder>_EPOCH_<image>' (date, plus the drone if any)."""
     folder = label.split("_EPOCH_")[0]
-    return epoch_of_folder(folder) or folder
+    return EPOCH_OF.get(folder) or epoch_of_folder(folder) or folder
 
 
 def add_TimeSIFT_chunk(doc, ep_path="", epoch_name=""):
@@ -261,6 +277,7 @@ def Time_SIFT_process(pathDIR,
                       downscale_factor_depth_map = 2,
                       suffix = "",
                       folder_names = None,
+                      epochs_of = None,
                       keypoint_limit = 100000,
                       tiepoint_limit = 10000,
                       ):
@@ -316,7 +333,7 @@ def Time_SIFT_process(pathDIR,
     #TODO : store all times into log file, or add progress bars
     start_time = time.time()
     if data_type == "RGB" or data_type == "MS":
-        add_all_chunks(doc, pathDIR = os.path.abspath(pathDIR), folder_names = folder_names)
+        add_all_chunks(doc, pathDIR = os.path.abspath(pathDIR), folder_names = folder_names, epochs_of = epochs_of)
         merge_chunk_TimeSIFT(doc)
         t_add_data = time.time()
         print(f"Time spent loading and merging photos : {t_add_data - start_time} seconds")

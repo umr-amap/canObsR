@@ -327,7 +327,8 @@ def _fingerprint(path, nbytes=262144):
     return f'{os.path.getsize(path)}-{h.hexdigest()}'
 
 
-def list_epochs(path_in, group_by_flight=False, folder_names=None, check_dates=True, check_duplicates=True):
+def list_epochs(path_in, group_by_flight=False, folder_names=None, check_dates=True, check_duplicates=True,
+                epochs_of=None):
     """
     Lists the images of each epoch.
 
@@ -342,9 +343,15 @@ def list_epochs(path_in, group_by_flight=False, folder_names=None, check_dates=T
     Error: the same image file found twice (check_duplicates), e.g. a copy of the images in a working folder
     inside path_in: it would be used twice, possibly in two epochs.
 
+    folder_names: names of sub-folders of path_in, or full paths of flight folders anywhere (a chunk planned with
+    the column `path`). epochs_of: {folder (as given in folder_names): epoch}, the epoch of each folder decided by
+    the plan (column `epoch` of plan_mosaics(), by default the date of the folder name, editable): it replaces the
+    epoch read in the folder name.
+
     Returns a dict {epoch: [(source_path, new_name), ...]}, new_name = "<epoch>__<original name>".
     """
     path_in = os.path.abspath(path_in)
+    epochs_of = epochs_of or {}
     if folder_names is None:
         flights = sorted(d for d in os.listdir(path_in) if os.path.isdir(os.path.join(path_in, d)))
     elif isinstance(folder_names, str):
@@ -355,14 +362,17 @@ def list_epochs(path_in, group_by_flight=False, folder_names=None, check_dates=T
     epochs, used, ignored = {}, set(), []
     days, seen, duplicates = {}, {}, []
     for flight in flights:
-        if flight in RESERVED or flight.startswith(('.', '_')):
+        name = os.path.basename(os.path.normpath(flight))
+        if name in RESERVED or name.startswith(('.', '_')):
             ignored.append(flight)
             continue
-        m = re.search(DATE_PATTERN, flight)
-        if group_by_flight:
-            epoch = _safe(flight)
+        m = re.search(DATE_PATTERN, name)
+        if epochs_of.get(flight):
+            epoch = epochs_of[flight]                # decided by the plan
+        elif group_by_flight:
+            epoch = _safe(name)
         elif m:
-            epoch = epoch_of_folder(flight)          # date, plus the drone if the folder names one
+            epoch = epoch_of_folder(name)            # date, plus the drone if the folder names one
         else:
             ignored.append(flight)
             continue
@@ -398,7 +408,7 @@ def list_epochs(path_in, group_by_flight=False, folder_names=None, check_dates=T
                             + '\n  '.join(f'{a}  ==  {b}' for a, b in duplicates[:5])
                             + '\nRemove the copies (each image must be in the folder of its flight only).')
     for flight, d in days.items():                     # information only: the folder defines the epoch
-        m = re.search(DATE_PATTERN, flight)
+        m = re.search(DATE_PATTERN, os.path.basename(os.path.normpath(flight)))
         if len(d) > 1 or (m and not all(k.startswith(m.group()) for k in d)):
             log(f'Note: {flight}: images taken on ' + ', '.join(f'{k} ({n})' for k, n in sorted(d.items()))
                 + ' -> all used for the mosaic of this folder')
@@ -2150,6 +2160,7 @@ def _timesift_odm_process(pathDIR,
                          downscale_factor_depth_map=2,
                          suffix="",
                          folder_names=None,
+                         epochs_of=None,
                          calibrate_col=True,
                          calibrate_col_by='chunk',
                          calibrate_vignetting=True,
@@ -2222,8 +2233,9 @@ def _timesift_odm_process(pathDIR,
     workdir = os.path.abspath(out_dir_project) if out_dir_project else os.path.join(out_dir_ortho, '_odm_timesift_')
     if odm_runner == 'native':
         check_odm_gpu(odm_path, fix=odm_gpu_fix)
-    if os.path.commonpath([workdir, os.path.abspath(pathDIR)]) == os.path.abspath(pathDIR):
-        raise TimeSiftError('out_dir_project must not be inside path_in')
+    for src in [pathDIR] + [f for f in (folder_names or []) if os.path.isabs(f)]:
+        if os.path.commonpath([workdir, os.path.abspath(src)]) == os.path.abspath(src):
+            raise TimeSiftError(f'out_dir_project ({workdir}) must not be inside the folder of the images ({src})')
     if overwrite and os.path.isdir(workdir):
         for e in os.listdir(workdir):                  # everything except the folder of temporary files
             if e == TMP_NAME:
@@ -2290,7 +2302,8 @@ def _timesift_odm_process(pathDIR,
 
     if site_name:                                      # same file names as the Metashape pipeline: <site>_<date><suffix>
         site_name = site_name + '_'
-    epochs = list_epochs(pathDIR, group_by_flight=group_by_flight, folder_names=folder_names, check_dates=check_dates)
+    epochs = list_epochs(pathDIR, group_by_flight=group_by_flight, folder_names=folder_names, check_dates=check_dates,
+                         epochs_of=epochs_of)
     log(f'{len(epochs)} epochs: ' + ', '.join(f'{e} ({len(i)} images)' for e, i in epochs.items()))
 
     if calibrate_col_by not in ('chunk', 'date'):

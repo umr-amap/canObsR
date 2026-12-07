@@ -10,6 +10,7 @@ align_mosaics(
   mode = c("previous", "fixed", "nearest"),
   method = c("local", "global"),
   reference = NULL,
+  dem = FALSE,
   n_cores = "auto",
   ...
 )
@@ -26,6 +27,11 @@ resampled). See Description.}
 
 \item{reference}{character. \code{"fixed"}: reference raster; \code{"nearest"}: folder of dated reference rasters;
 \code{"previous"}: optional raster on which the first mosaic is aligned.}
+
+\item{dem}{\code{FALSE} (default), \code{TRUE} (folder \code{dem} next to \code{mosaics_dir}, as written by \code{\link[=generate_mosaics]{generate_mosaics()}}) or
+the folder of the elevation models: the elevation model of each mosaic (same file name) is moved with the
+transformation of its orthomosaic, in \verb{out_dir/dem/}. Can be added afterwards: run again with \code{dem = TRUE}, the
+mosaics already aligned are not aligned again.}
 
 \item{n_cores}{Parallel processes of AROSICS: an integer, or \code{"auto"} (default): the processors minus a few left
 free, limited by the memory (each process holds a copy of the matching band of the mosaic: about 2.5 GB for 300
@@ -45,10 +51,14 @@ failure), \code{resampling} ("cubic"); \code{overwrite}
 (\code{plan.csv} of \code{\link[=generate_mosaics]{generate_mosaics()}}; default: next to \code{mosaics_dir}), \code{max_candidates} (3).}
 }
 \value{
-Invisibly, the journal: a data.frame with one row per mosaic (\code{epoch}, \code{date}, \code{file}, \code{reference},
-\code{method}, \code{status}: "anchor", "done" or "failed", \code{n_points} (local), \code{reliability} (global, \%), \code{shift_x_m},
-\code{shift_y_m} (median shift for local), \code{shift_max_m}, \code{coverage_ha},
-\code{seconds}, \code{message}).
+Invisibly, the journal (also in \code{out_dir/align_journal.csv}): a data.frame with one row per mosaic
+(\code{epoch}, \code{date}, \code{file}, \code{reference}, \code{method}, \code{status}: "anchor", "done" or "failed"; quality of the measure:
+\code{n_candidates} (local: tie points of the grid where a match was tried), \code{n_points} (local: valid tie points),
+\code{rejected_pct} (local: \% of the candidates rejected), \code{reliability} (\% estimated by AROSICS: median of the valid
+tie points for local, of the single window for global), \code{shift_x_m}, \code{shift_y_m} (median shift for local),
+\code{shift_max_m}, \code{coverage_ha}, \code{seconds}, \code{message}, \code{dem} (status of the elevation model), \code{versions} (canobsR,
+AROSICS, GDAL)). A warning lists the mosaics that failed. The same information is written in the metadata of
+each aligned GeoTIFF (\code{terra::describe(file)} in R, \code{gdalinfo}, or QGIS: Properties > Information).
 }
 \description{
 Aligns each orthomosaic of \code{mosaics_dir} on a reference with \href{https://github.com/GFZ/arosics}{AROSICS}, and writes
@@ -87,6 +97,16 @@ on the closest one in time, before or after (the one before if two are as close)
 Like \code{\link[=generate_mosaics]{generate_mosaics()}}, it can be stopped and run again: \code{out_dir/align_journal.csv} records each mosaic as soon
 as it is aligned (reference, number of tie points, median shift), and the failed mosaics are retried. The tie
 points of each mosaic are saved in \verb{out_dir/tie_points/} and the grey references in \verb{out_dir/_references/}.
+
+The mosaics of \code{mosaics_dir} and the reference are only read, never modified: \code{out_dir} must be another folder
+(not \code{mosaics_dir}, nor a folder inside it). A reference in another coordinate system than the mosaics (e.g. a
+lidar model in another EPSG) is reprojected: its grey version, in \verb{out_dir/_references/}, is made in the
+coordinate system of the mosaics.
+
+\strong{Elevation models} (\code{dem = TRUE}): the elevation models made with the mosaics (\code{keep_dem = TRUE} of
+\code{\link[=generate_mosaics]{generate_mosaics()}}, folder \verb{dem/} next to \code{mosaics_dir}, same file names) are moved with \strong{the same
+transformation as their orthomosaic}, so that the two products of a date keep exactly the same geometry; they are
+written in \verb{out_dir/dem/}. Their own geometry is not measured.
 }
 \details{
 \strong{One transformation per chunk.} The mosaics of a Time-SIFT chunk of \code{\link[=generate_mosaics]{generate_mosaics()}} have the same geometry.
@@ -95,6 +115,24 @@ reference, on the mosaic of the chunk covering the largest area (or the next one
 fails), and applied to the other mosaics of the chunk: as many measures as chunks instead of dates. Column
 \code{transform_from} of the journal: the mosaic on which the shifts were measured.
 }
+\section{Parameters of AROSICS in metres}{
+
+The parameters of AROSICS are given in pixels, as in AROSICS itself, but not all of the same image: \code{grid_res} in
+pixels of the mosaic, \code{window_size} and \code{max_shift} in pixels of the reference, i.e. of its grey version at
+\code{ref_resolution}. With mosaics at 5 cm and \code{ref_resolution = 0.5}:\tabular{llll}{
+   Parameter \tab Value \tab Pixels of \tab In metres \cr
+   \code{grid_res} \tab 200 \tab mosaic (0.05 m) \tab a tie point every 200 x 0.05 = 10 m \cr
+   \code{window_size} (local) \tab 200 \tab reference (0.5 m) \tab matching windows of 200 x 0.5 = 100 m \cr
+   \code{window_size} (global) \tab 512 \tab reference (0.5 m) \tab one window of 512 x 0.5 = 256 m \cr
+   \code{max_shift} \tab 60 \tab reference (0.5 m) \tab shifts up to 60 x 0.5 = 30 m \cr
+}
+
+
+For a value in metres: pixels = metres / pixel size, e.g. a tie point every 25 m on mosaics at 5 cm:
+\code{grid_res = 25 / 0.05 = 500}. With another \code{ref_resolution}, \code{window_size} and \code{max_shift} cover another distance:
+at \code{ref_resolution = 0.25}, \code{window_size = 200} is 50 m.
+}
+
 \examples{
 \dontrun{
 # each date on the previous one
@@ -104,6 +142,8 @@ align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_global"
 # all the dates on a lidar canopy model
 align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_lidar",
               mode = "fixed", reference = "D:/bouamir/lidar/chm_2022.tif")
+# with the elevation models of generate_mosaics(keep_dem = TRUE), moved like their orthomosaic
+align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned", dem = TRUE)
 # each date on the closest of a set of reference mosaics
 align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_refs",
               mode = "nearest", reference = "D:/bouamir/references")

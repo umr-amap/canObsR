@@ -40,6 +40,16 @@
 #' as it is aligned (reference, number of tie points, median shift), and the failed mosaics are retried. The tie
 #' points of each mosaic are saved in `out_dir/tie_points/` and the grey references in `out_dir/_references/`.
 #'
+#' The mosaics of `mosaics_dir` and the reference are only read, never modified: `out_dir` must be another folder
+#' (not `mosaics_dir`, nor a folder inside it). A reference in another coordinate system than the mosaics (e.g. a
+#' lidar model in another EPSG) is reprojected: its grey version, in `out_dir/_references/`, is made in the
+#' coordinate system of the mosaics.
+#'
+#' **Elevation models** (`dem = TRUE`): the elevation models made with the mosaics (`keep_dem = TRUE` of
+#' [generate_mosaics()], folder `dem/` next to `mosaics_dir`, same file names) are moved with **the same
+#' transformation as their orthomosaic**, so that the two products of a date keep exactly the same geometry; they are
+#' written in `out_dir/dem/`. Their own geometry is not measured.
+#'
 #' @param mosaics_dir character. Folder of the orthomosaics (e.g. `out_dir/orthomosaics` of [generate_mosaics()]).
 #' @param out_dir character. Folder of the aligned mosaics.
 #' @param mode character. Reference of each mosaic: `"previous"`, `"fixed"` or `"nearest"` (see Description).
@@ -47,6 +57,10 @@
 #'   resampled). See Description.
 #' @param reference character. `"fixed"`: reference raster; `"nearest"`: folder of dated reference rasters;
 #'   `"previous"`: optional raster on which the first mosaic is aligned.
+#' @param dem `FALSE` (default), `TRUE` (folder `dem` next to `mosaics_dir`, as written by [generate_mosaics()]) or
+#'   the folder of the elevation models: the elevation model of each mosaic (same file name) is moved with the
+#'   transformation of its orthomosaic, in `out_dir/dem/`. Can be added afterwards: run again with `dem = TRUE`, the
+#'   mosaics already aligned are not aligned again.
 #' @param n_cores Parallel processes of AROSICS: an integer, or `"auto"` (default): the processors minus a few left
 #'   free, limited by the memory (each process holds a copy of the matching band of the mosaic: about 2.5 GB for 300
 #'   ha at 5 cm), at most 60 on Windows. The choice is printed for each mosaic.
@@ -62,16 +76,35 @@
 #'   (FALSE), `on_error` ("continue" or "stop"), `epochs` (names of the mosaics to align, default all),
 #'   `share_by_chunk` (TRUE: one measure of the shifts per Time-SIFT chunk and reference, see Details), `plan`
 #'   (`plan.csv` of [generate_mosaics()]; default: next to `mosaics_dir`), `max_candidates` (3).
+#' @section Parameters of AROSICS in metres:
+#' The parameters of AROSICS are given in pixels, as in AROSICS itself, but not all of the same image: `grid_res` in
+#' pixels of the mosaic, `window_size` and `max_shift` in pixels of the reference, i.e. of its grey version at
+#' `ref_resolution`. With mosaics at 5 cm and `ref_resolution = 0.5`:
+#'
+#' | Parameter | Value | Pixels of | In metres |
+#' |---|---|---|---|
+#' | `grid_res` | 200 | mosaic (0.05 m) | a tie point every 200 x 0.05 = 10 m |
+#' | `window_size` (local) | 200 | reference (0.5 m) | matching windows of 200 x 0.5 = 100 m |
+#' | `window_size` (global) | 512 | reference (0.5 m) | one window of 512 x 0.5 = 256 m |
+#' | `max_shift` | 60 | reference (0.5 m) | shifts up to 60 x 0.5 = 30 m |
+#'
+#' For a value in metres: pixels = metres / pixel size, e.g. a tie point every 25 m on mosaics at 5 cm:
+#' `grid_res = 25 / 0.05 = 500`. With another `ref_resolution`, `window_size` and `max_shift` cover another distance:
+#' at `ref_resolution = 0.25`, `window_size = 200` is 50 m.
 #' @details
 #' **One transformation per chunk.** The mosaics of a Time-SIFT chunk of [generate_mosaics()] have the same geometry.
 #' When its `plan.csv` is found (in the parent folder of `mosaics_dir`), the shifts are measured once per chunk and
 #' reference, on the mosaic of the chunk covering the largest area (or the next ones, up to `max_candidates`, if it
 #' fails), and applied to the other mosaics of the chunk: as many measures as chunks instead of dates. Column
 #' `transform_from` of the journal: the mosaic on which the shifts were measured.
-#' @return Invisibly, the journal: a data.frame with one row per mosaic (`epoch`, `date`, `file`, `reference`,
-#'   `method`, `status`: "anchor", "done" or "failed", `n_points` (local), `reliability` (global, %), `shift_x_m`,
-#'   `shift_y_m` (median shift for local), `shift_max_m`, `coverage_ha`,
-#'   `seconds`, `message`).
+#' @return Invisibly, the journal (also in `out_dir/align_journal.csv`): a data.frame with one row per mosaic
+#'   (`epoch`, `date`, `file`, `reference`, `method`, `status`: "anchor", "done" or "failed"; quality of the measure:
+#'   `n_candidates` (local: tie points of the grid where a match was tried), `n_points` (local: valid tie points),
+#'   `rejected_pct` (local: % of the candidates rejected), `reliability` (% estimated by AROSICS: median of the valid
+#'   tie points for local, of the single window for global), `shift_x_m`, `shift_y_m` (median shift for local),
+#'   `shift_max_m`, `coverage_ha`, `seconds`, `message`, `dem` (status of the elevation model), `versions` (canobsR,
+#'   AROSICS, GDAL)). A warning lists the mosaics that failed. The same information is written in the metadata of
+#'   each aligned GeoTIFF (`terra::describe(file)` in R, `gdalinfo`, or QGIS: Properties > Information).
 #' @export
 #' @examples
 #' \dontrun{
@@ -82,12 +115,14 @@
 #' # all the dates on a lidar canopy model
 #' align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_lidar",
 #'               mode = "fixed", reference = "D:/bouamir/lidar/chm_2022.tif")
+#' # with the elevation models of generate_mosaics(keep_dem = TRUE), moved like their orthomosaic
+#' align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned", dem = TRUE)
 #' # each date on the closest of a set of reference mosaics
 #' align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_refs",
 #'               mode = "nearest", reference = "D:/bouamir/references")
 #' }
 align_mosaics <- function(mosaics_dir, out_dir, mode = c("previous", "fixed", "nearest"),
-                          method = c("local", "global"), reference = NULL, n_cores = "auto", ...) {
+                          method = c("local", "global"), reference = NULL, dem = FALSE, n_cores = "auto", ...) {
    mode <- match.arg(mode)
    method <- match.arg(method)
    dots <- list(...)
@@ -106,6 +141,11 @@ align_mosaics <- function(mosaics_dir, out_dir, mode = c("previous", "fixed", "n
    if (!is.null(opt$window_pos)) opt$window_pos <- as.list(as.numeric(opt$window_pos))
    opt$on_error <- match.arg(opt$on_error, c("continue", "stop"))
    if (!dir.exists(mosaics_dir)) stop("Folder not found: ", mosaics_dir, call. = FALSE)
+   .check_not_inside(out_dir, mosaics_dir, "the aligned mosaics would replace the mosaics")
+   dem_dir <- .dem_dir(dem, file.path(dirname(normalizePath(mosaics_dir, winslash = "/")), "dem"),
+                       "next to the mosaics (keep_dem = TRUE of generate_mosaics())")
+   if (!is.null(dem_dir)) .check_not_inside(file.path(out_dir, "dem"), dem_dir,
+                                            "the aligned elevation models would replace the elevation models")
    if (mode == "fixed" && (is.null(reference) || !file.exists(reference) || dir.exists(reference)))
       stop("mode = \"fixed\": give the reference raster (reference = \"...tif\").", call. = FALSE)
    if (mode == "nearest" && (is.null(reference) || !dir.exists(reference)))
@@ -120,7 +160,8 @@ align_mosaics <- function(mosaics_dir, out_dir, mode = c("previous", "fixed", "n
    old <- options(canobsR.call_log = file.path(out_dir, "logs", "align.log")); on.exit(options(old), add = TRUE)
    args <- c(list("align", "align_series", mosaics_dir = np(mosaics_dir), out_dir = np(out_dir), mode = mode,
                   method = method,
-                  reference = np(reference), n_cores = n_cores), opt)
+                  reference = np(reference), dem_dir = dem_dir, n_cores = n_cores,
+                  provenance = .provenance()), opt)
    if (!is.null(opt$epochs)) args$epochs <- as.list(opt$epochs)
    # plan of generate_mosaics(): next to the mosaics folder (out_dir/plan.csv, mosaics in out_dir/orthomosaics)
    if (is.null(opt$plan)) {
@@ -130,7 +171,39 @@ align_mosaics <- function(mosaics_dir, out_dir, mode = c("previous", "fixed", "n
    rows <- do.call(.canobs_call, args)
    jr <- do.call(rbind, lapply(rows, function(r) as.data.frame(lapply(r, function(v) if (is.null(v)) NA else v),
                                                             stringsAsFactors = FALSE)))
-   for (k in c("n_points", "reliability", "shift_x_m", "shift_y_m", "shift_max_m", "coverage_ha", "seconds"))
+   for (k in c("n_candidates", "n_points", "rejected_pct", "reliability", "shift_x_m", "shift_y_m", "shift_max_m",
+               "coverage_ha", "seconds"))
       if (k %in% names(jr)) jr[[k]] <- suppressWarnings(as.numeric(jr[[k]]))
+   f_jr <- file.path(out_dir, "align_journal.csv")
+   bad <- jr$status == "failed"
+   if (any(bad)) warning(sum(bad), " mosaic(s) NOT aligned (status \"failed\"): ", paste(jr$epoch[bad], collapse = ", "),
+                         ". They are not in ", out_dir, ": the next steps (aggregate_mosaics()) will not have them. ",
+                         "Causes in column message of ", f_jr, "; run again to retry them.", call. = FALSE)
+   if (!is.null(dem_dir) && "dem" %in% names(jr)) {
+      bad <- !is.na(jr$dem) & grepl("^failed", jr$dem)
+      if (any(bad)) warning(sum(bad), " elevation model(s) not aligned: ", paste(jr$epoch[bad], collapse = ", "),
+                            " (column dem of ", f_jr, ").", call. = FALSE)
+   }
    invisible(jr)
+}
+
+# Refuses an output folder equal to, or inside, a folder of inputs: the inputs are never overwritten
+.check_not_inside <- function(out, src, why) {
+   o <- normalizePath(out, winslash = "/", mustWork = FALSE); i <- normalizePath(src, winslash = "/", mustWork = FALSE)
+   if (.is_windows()) { o <- tolower(o); i <- tolower(i) }
+   o <- sub("/+$", "", o); i <- sub("/+$", "", i)
+   if (o == i || startsWith(o, paste0(i, "/")))
+      stop("The output folder (", out, ") is the folder of the inputs (", src, ") or inside it: ", why,
+           ". Give another output folder.", call. = FALSE)
+   invisible(TRUE)
+}
+
+# Folder of the elevation models: dem = FALSE (none), TRUE (default folder) or a folder
+.dem_dir <- function(dem, default, where) {
+   if (isFALSE(dem) || is.null(dem)) return(NULL)
+   d <- if (isTRUE(dem)) default else dem
+   if (!is.character(d) || length(d) != 1) stop("dem: FALSE, TRUE or the folder of the elevation models.", call. = FALSE)
+   if (!dir.exists(d)) stop("dem = TRUE: no folder of elevation models ", if (isTRUE(dem)) paste0(where, ": "), d,
+                            if (isTRUE(dem)) ". Give the folder: dem = \"...\"", call. = FALSE)
+   normalizePath(d, winslash = "/")
 }

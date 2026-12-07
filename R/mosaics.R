@@ -14,6 +14,26 @@
 
 .drone_label <- function(d) ifelse(nzchar(d), d, "main drone")
 
+# Flight folders given by their full paths (anywhere): same columns as .flights_table(), plus path
+.folders_info <- function(paths) {
+   fl <- .canobs_call("flights", "folders_info", paths = as.list(paths), .echo = FALSE)
+   data.frame(path = vapply(fl, function(x) x$path, ""), folder = vapply(fl, function(x) x$folder, ""),
+              epoch = vapply(fl, function(x) if (is.null(x$epoch)) NA_character_ else x$epoch, ""),
+              n_images = vapply(fl, function(x) as.integer(x$n_images), 0L), stringsAsFactors = FALSE)
+}
+
+# An epoch names a mosaic (<site_name>_<epoch>.tif): its date YYYYMMDD, then optionally _<drone>
+.check_epochs <- function(epoch, folder) {
+   ok <- grepl("^[0-9]{8}(_[A-Za-z0-9-]+)?$", epoch) &
+      !is.na(as.Date(substr(epoch, 1, 8), format = "%Y%m%d"))
+   if (any(!ok)) stop("Epoch(s) not valid in the plan: ", paste0(folder[!ok], " -> \"", epoch[!ok], "\"", collapse = ", "),
+                      ". An epoch is the date YYYYMMDD of the mosaic, optionally followed by _<drone> ",
+                      "(e.g. 20250101 or 20250115_M4E).", call. = FALSE)
+   invisible(TRUE)
+}
+.date_of_epoch <- function(epoch) substr(epoch, 1, 8)
+.drone_of_epoch <- function(epoch) sub("^[0-9]{8}_?", "", epoch)
+
 # x split into ceiling(length(x) / size) groups of nearly equal sizes: round robin (random order) or consecutive
 .split_even <- function(x, size, consecutive = FALSE) {
    k <- ceiling(length(x) / size)
@@ -45,8 +65,13 @@
 #'   dates make new chunks: run `plan_mosaics()` again, then [generate_mosaics()].
 #'
 #' The flight folders are named `<prefix>_<YYYYMMDD>[_<drone>]`, e.g. `RGB_20250101` (main drone of the site) and
-#' `RGB_20250115_Matrice4E`. A mosaic is made for each epoch: the date, followed by the drone if the folder names
-#' one (`20250101`, `20250115_Matrice4E`).
+#' `RGB_20250115_Matrice4E`. A mosaic is made for each epoch: by default the date of the folder name, followed by the
+#' drone if the folder names one (`20250101`, `20250115_Matrice4E`). All the images of a folder make one mosaic,
+#' whatever the dates of the images (a flight finished the next day, e.g. after rain, gives one mosaic):
+#' [check_flights()] reports the folders whose images were taken on several days. The column `epoch` of the plan
+#' can be edited (see below).
+#'
+#' The flight folders are never moved, renamed or modified: the plan only refers to them (column `path`).
 #'
 #' @param flights_dir character. Folder with one subfolder per flight (see [check_flights()]).
 #' @param out_dir character. Output folder of the series (the plan is written in `out_dir/plan.csv`).
@@ -57,23 +82,32 @@
 #' @param overwrite logical. Plans again all the dates (the chunks already planned are not kept).
 #' @param settings the result of [suggest_settings()]: its `chunk_size` is used if `chunk_size` is not given.
 #' @return The plan (class `canobs_plan`, printed as a summary per chunk): a data.frame with one row per flight
-#'   folder: `chunk`, `epoch` (name of the mosaic), `date`, `drone`, `folder`, `n_images`, `flights_dir`. Its folder
-#'   of results is kept (`attr(plan, "out_dir")`).
+#'   folder: `chunk`, `epoch` (name of the mosaic), `date` and `drone` (of the epoch), `folder`, `n_images`,
+#'   `flights_dir`, `path` (full path of the flight folder). Its folder of results is kept (`attr(plan, "out_dir")`).
 #'
 #' @section Plan made or edited by hand:
 #' [generate_mosaics()] takes the plan as an R table or as the path of a CSV file. Only two columns are needed:
-#' `chunk` (any name) and `folder` (flight folder), plus `flights_dir` (folder of the flight folders) as a column or
-#' given to [generate_mosaics()]. The other columns are filled from the folders: `epoch` (name of the mosaic: the
-#' date, and the drone, of the folder name), `date`, `drone`, `n_images`. Several folders of the same epoch (two
-#' flights of the same day) make one mosaic and must be in the same chunk. Edit only the chunks not processed yet:
-#' the chunks already processed keep their mosaics.
+#' `chunk` (any name) and `path` (full path of the flight folder). The flight folders can then be anywhere, e.g. in
+#' the folders of several sectors of a site, without reorganising them; two of them can have the same name. Instead
+#' of `path`, `folder` (name of the flight folder) and `flights_dir` (folder that contains it, as a column or given to
+#' [generate_mosaics()]) are also accepted. The other columns are filled from the folders: `epoch`, `date`, `drone`,
+#' `n_images`.
+#'
+#' **Epoch**: by default the date (and drone) of the folder name. A value given in the column `epoch` replaces it:
+#' the date `YYYYMMDD` of the mosaic, optionally followed by `_<drone>`. Several folders of the same epoch make one
+#' mosaic, and must be in the same chunk; e.g. a flight started on 27/03 and finished on 28/03 in two folders
+#' `RGB_20230327` and `RGB_20230328`: epoch `20230327` for both, one mosaic `20230327`. The epochs edited are kept
+#' when `plan_mosaics()` is run again (new flights). Edit only the chunks not processed yet: the chunks already
+#' processed keep their mosaics.
 #'
 #' ```
 #' plan <- plan_mosaics(flights_dir, out_dir)
 #' plan$chunk[plan$epoch == "20230105"] <- "chunk_002"      # move a date to another chunk
+#' plan$epoch[plan$folder == "RGB_20230328"] <- "20230327"   # one mosaic with the folder of the day before,
+#' plan$chunk[plan$epoch == "20230327"] <- plan$chunk[plan$folder == "RGB_20230327"]   # in the same chunk
 #' generate_mosaics(plan)
 #'
-#' generate_mosaics("D:/site/my_plan.csv", out_dir)         # a plan made in a spreadsheet
+#' generate_mosaics("D:/site/my_plan.csv", out_dir)         # a plan made in a spreadsheet (columns chunk, path)
 #' ```
 #' @export
 #' @examples
@@ -103,15 +137,38 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
    fl <- fl[!is.na(fl$epoch) & fl$n_images > 0, ]
    if (!nrow(fl)) stop("No flight folder with images in ", flights_dir, call. = FALSE)
 
-   old <- NULL
+   fl$path <- file.path(flights_dir, fl$folder)
+   old <- extra <- NULL
    if (file.exists(f_plan) && !overwrite) {
       old <- utils::read.csv(f_plan, colClasses = "character")
-      gone <- setdiff(old$folder, fl$folder)
-      if (length(gone)) warning("In plan.csv but not found in ", flights_dir, ": ", paste(gone, collapse = ", "),
-                                call. = FALSE)
-      old <- old[old$folder %in% fl$folder, c("chunk", "folder")]
+      if (!"flights_dir" %in% names(old)) old$flights_dir <- flights_dir
+      if (!"path" %in% names(old)) old$path <- NA_character_
+      if (!"epoch" %in% names(old)) old$epoch <- NA_character_
+      no_path <- is.na(old$path) | !nzchar(old$path)
+      old$path[no_path] <- file.path(old$flights_dir[no_path], old$folder[no_path])
+      old$path <- normalizePath(old$path, winslash = "/", mustWork = FALSE)
+      here <- old$path %in% fl$path
+      # rows added by hand with the path of a folder elsewhere: kept as they are
+      extra <- old[!here & dir.exists(old$path), , drop = FALSE]
+      gone <- old$path[!here & !dir.exists(old$path)]
+      if (length(gone)) warning("In plan.csv but not found: ", paste(gone, collapse = ", "), call. = FALSE)
+      old <- old[here, , drop = FALSE]
    }
-   fl$chunk <- if (is.null(old)) NA_character_ else old$chunk[match(fl$folder, old$folder)]
+   fl$chunk <- if (is.null(old)) NA_character_ else old$chunk[match(fl$path, old$path)]
+   if (!is.null(old)) {                 # epochs edited in the plan are kept
+      e_old <- old$epoch[match(fl$path, old$path)]
+      keep <- !is.na(e_old) & nzchar(e_old)
+      fl$epoch[keep] <- e_old[keep]
+   }
+   if (!is.null(extra) && nrow(extra)) {
+      ex <- .folders_info(extra$path)
+      ex$epoch <- ifelse(!is.na(extra$epoch) & nzchar(extra$epoch), extra$epoch, ex$epoch)
+      ex$chunk <- extra$chunk
+      ex$date <- NA_character_; ex$drone <- ""
+      fl <- rbind(fl[, c("folder", "epoch", "n_images", "path", "chunk")], ex[, c("folder", "epoch", "n_images", "path", "chunk")])
+   }
+   .check_epochs(fl$epoch, fl$folder)
+   fl$date <- .date_of_epoch(fl$epoch); fl$drone <- .drone_of_epoch(fl$epoch)
    # a folder of an epoch already planned joins its chunk
    for (i in which(is.na(fl$chunk))) {
       same <- fl$chunk[fl$epoch == fl$epoch[i] & !is.na(fl$chunk)]
@@ -138,9 +195,9 @@ plan_mosaics <- function(flights_dir, out_dir, chunk_size = 10L, split_drones = 
          }
       }
    }
-   fl$flights_dir <- flights_dir
+   fl$flights_dir <- dirname(fl$path)
    plan <- fl[base::order(fl$chunk, fl$date, fl$epoch), c("chunk", "epoch", "date", "drone", "folder", "n_images",
-                                                          "flights_dir")]
+                                                          "flights_dir", "path")]
    rownames(plan) <- NULL
    utils::write.csv(plan, f_plan, row.names = FALSE)
 
@@ -193,49 +250,59 @@ print.canobs_plan <- function(x, ...) {
    if (is.null(out_dir)) out_dir <- attr(plan, "out_dir")
    if (is.null(out_dir)) stop("out_dir is needed (folder of the results).", call. = FALSE)
    p <- as.data.frame(plan, stringsAsFactors = FALSE)
-   miss <- setdiff(c("chunk", "folder"), names(p))
-   if (length(miss)) stop("The plan needs the columns chunk and folder (missing: ", paste(miss, collapse = ", "),
-                          ").", call. = FALSE)
-   if (!"epoch" %in% names(p)) p$epoch <- NA_character_
-   for (v in c("chunk", "epoch", "folder")) p[[v]] <- trimws(as.character(p[[v]]))
+   for (v in c("chunk", "epoch", "folder", "path", "flights_dir"))
+      p[[v]] <- if (v %in% names(p)) trimws(as.character(p[[v]])) else rep(NA_character_, nrow(p))
+   if (!any(!is.na(p$chunk))) stop("The plan needs the column chunk, and path (full path of each flight folder) or ",
+                                    "folder (name of the flight folder, in flights_dir).", call. = FALSE)
    p <- p[nzchar(p$chunk) & !is.na(p$chunk), , drop = FALSE]
    if (!nrow(p)) stop("The plan has no row with a chunk.", call. = FALSE)
-   if (!"flights_dir" %in% names(p) || all(is.na(p$flights_dir) | !nzchar(p$flights_dir))) {
-      if (is.null(flights_dir)) stop("The plan has no column flights_dir: give flights_dir = (folder of the flight ",
-                                     "folders).", call. = FALSE)
-      p$flights_dir <- flights_dir
+   # each flight folder: its full path (column path), or its name (folder) in flights_dir
+   has_path <- !is.na(p$path) & nzchar(p$path)
+   no_fd <- !has_path & (is.na(p$flights_dir) | !nzchar(p$flights_dir))
+   if (any(no_fd)) {
+      if (is.null(flights_dir)) stop("Rows of the plan without path nor flights_dir: give flights_dir = (folder of the ",
+                                     "flight folders), or the full path of each flight folder in a column path.", call. = FALSE)
+      p$flights_dir[no_fd] <- flights_dir
    }
-   p$flights_dir <- normalizePath(p$flights_dir, winslash = "/", mustWork = FALSE)
-   gone <- !dir.exists(file.path(p$flights_dir, p$folder))
-   if (any(gone)) stop("Flight folder(s) of the plan not found: ", paste(utils::head(file.path(p$flights_dir, p$folder)[gone], 5),
-                                                                       collapse = ", "), call. = FALSE)
-   # epoch = date (and drone) of the folder name: the name of its mosaic
-   info <- do.call(rbind, lapply(unique(p$flights_dir), function(d) cbind(.flights_table(d), flights_dir = d)))
-   i <- match(paste(p$flights_dir, p$folder), paste(info$flights_dir, info$folder))
-   bad <- is.na(info$epoch[i])
-   if (any(bad)) stop("No date (YYYYMMDD) in the name of the flight folder(s): ", paste(p$folder[bad], collapse = ", "),
-                      call. = FALSE)
-   diff <- !is.na(p$epoch) & nzchar(p$epoch) & p$epoch != info$epoch[i]
-   if (any(diff)) stop("The epoch of a folder is the date (and drone) of its name: ",
-                       paste0(p$folder[diff], " -> ", info$epoch[i][diff], collapse = ", "), call. = FALSE)
-   p$epoch <- info$epoch[i]
+   if (any(!has_path & (is.na(p$folder) | !nzchar(p$folder))))
+      stop("Rows of the plan without path nor folder.", call. = FALSE)
+   p$path[!has_path] <- file.path(p$flights_dir[!has_path], p$folder[!has_path])
+   p$path <- normalizePath(p$path, winslash = "/", mustWork = FALSE)
+   p$flights_dir <- dirname(p$path); p$folder <- basename(p$path)
+   gone <- !dir.exists(p$path)
+   if (any(gone)) stop("Flight folder(s) of the plan not found: ", paste(utils::head(p$path[gone], 5), collapse = ", "),
+                       call. = FALSE)
+   if (any(duplicated(p$path))) stop("Flight folder(s) twice in the plan: ",
+                                     paste(unique(p$path[duplicated(p$path)]), collapse = ", "), call. = FALSE)
+   # epoch: the name of the mosaic of the folder. By default the date (and drone) of the folder name; a value in the
+   # column epoch of the plan replaces it (e.g. two folders of a flight finished the next day: one mosaic)
+   info <- .folders_info(p$path)
+   given <- !is.na(p$epoch) & nzchar(p$epoch)
+   bad <- !given & is.na(info$epoch)
+   if (any(bad)) stop("No date (YYYYMMDD) in the name of the flight folder(s): ", paste(p$path[bad], collapse = ", "),
+                      ": rename them, or give their epoch in the column epoch of the plan.", call. = FALSE)
+   p$epoch[!given] <- info$epoch[!given]
+   .check_epochs(p$epoch, p$folder)
+   edited <- given & (is.na(info$epoch) | p$epoch != info$epoch)
+   if (any(edited)) message("epoch given by the plan, not the date of the folder name: ",
+                            paste0(p$folder[edited], " -> ", p$epoch[edited], collapse = ", "))
    two <- tapply(p$chunk, p$epoch, function(x) length(unique(x)))
-   if (any(two > 1)) stop("An epoch must belong to one chunk: ", paste(names(two)[two > 1], collapse = ", "), call. = FALSE)
-   mixed <- tapply(p$flights_dir, p$chunk, function(x) length(unique(x)))
-   if (any(mixed > 1)) stop("The flight folders of a chunk must be in the same flights_dir: ",
-                            paste(names(mixed)[mixed > 1], collapse = ", "), call. = FALSE)
-   p$date <- info$date[i]; p$drone <- info$drone[i]; p$n_images <- as.integer(info$n_images[i])
+   if (any(two > 1)) stop("The folders of an epoch make one mosaic and must be in the same chunk: ",
+                          paste(vapply(names(two)[two > 1], function(e) paste0(e, " (", paste(unique(p$chunk[p$epoch == e]),
+                                collapse = ", "), ")"), ""), collapse = ", "), call. = FALSE)
+   p$date <- .date_of_epoch(p$epoch); p$drone <- .drone_of_epoch(p$epoch); p$n_images <- as.integer(info$n_images)
    if (any(p$n_images == 0)) stop("Flight folder(s) without images: ", paste(p$folder[p$n_images == 0], collapse = ", "),
                                   call. = FALSE)
    drones <- tapply(p$drone, p$chunk, function(x) length(unique(x)))
    if (any(drones > 1)) warning("Chunk(s) with several drones: ", paste(names(drones)[drones > 1], collapse = ", "),
                                 call. = FALSE, immediate. = TRUE)
-   p <- p[, unique(c("chunk", "epoch", "date", "drone", "folder", "n_images", "flights_dir", names(p)))]
+   p <- p[, unique(c("chunk", "epoch", "date", "drone", "folder", "n_images", "flights_dir", "path", names(p)))]
    out_dir <- normalizePath(out_dir, winslash = "/", mustWork = FALSE)
    dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
    f_plan <- file.path(out_dir, "plan.csv")
    old <- if (file.exists(f_plan)) utils::read.csv(f_plan, colClasses = "character") else NULL
-   if (is.null(old) || !identical(paste(old$chunk, old$epoch, old$folder), paste(p$chunk, p$epoch, p$folder))) {
+   if (is.null(old) || is.null(old$path) ||
+       !identical(paste(old$chunk, old$epoch, old$path), paste(p$chunk, p$epoch, p$path))) {
       utils::write.csv(p, f_plan, row.names = FALSE)
       if (!is.null(old)) message("plan.csv updated with the plan given")
    }
@@ -276,8 +343,10 @@ print.canobs_plan <- function(x, ...) {
 .read_journal <- function(f) {
    if (!file.exists(f)) return(data.frame(chunk = character(0), epoch = character(0), status = character(0),
                                           started = character(0), minutes = numeric(0), file = character(0),
-                                          message = character(0), stringsAsFactors = FALSE))
-   utils::read.csv(f, colClasses = c(minutes = "numeric"), stringsAsFactors = FALSE)
+                                          message = character(0), versions = character(0), stringsAsFactors = FALSE))
+   jr <- utils::read.csv(f, colClasses = c(minutes = "numeric"), stringsAsFactors = FALSE)
+   if (!"versions" %in% names(jr)) jr$versions <- rep(NA_character_, nrow(jr))    # journals of canobsR < 1.0
+   jr
 }
 
 #' Orthomosaics of a long series of drone flights
@@ -458,14 +527,15 @@ generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"
    t_start <- Sys.time()
    rule <- strrep("=", 100)
    message(rule, "\ngenerate_mosaics(): ", length(unique(plan$epoch)), " dates in ", length(unique(plan$chunk)),
-           " chunks (", paste(flights_dir, collapse = ", "), ")\n  -> ", out_dir, "\n", rule)
+           " chunks (", if (length(flights_dir) > 3) paste(length(flights_dir), "folders of flights") else
+              paste(flights_dir, collapse = ", "), ")\n  -> ", out_dir, "\n", rule)
    .check_reinstalled()
    .check_free_space(c(out_dir = out_dir, tmp_dir = tmp_dir, projects = d_proj))
    .check_places(flights_dir, out_dir, d_proj, tmp_dir, opt$stage_dir)
 
    # settings: the crs is decided once for the whole series; a change of settings is reported
    set <- if (file.exists(f_set)) jsonlite::read_json(f_set, simplifyVector = TRUE) else NULL
-   if (identical(crs, "auto")) crs <- if (!is.null(set$crs)) set$crs else sub("::", ":", .auto_crs(flights_dir[1]), fixed = TRUE)
+   if (identical(crs, "auto")) crs <- if (!is.null(set$crs)) set$crs else sub("::", ":", .auto_crs(dirname(plan$path[1]), as.list(unique(plan$path))), fixed = TRUE)
    new_set <- list(engine = engine, resolution = resolution, crs = sub("::", ":", crs, fixed = TRUE), keep_dem = keep_dem,
                    keypoint_limit = opt$keypoint_limit, calibrate_col = opt$calibrate_col,
                    calibrate_col_by = opt$calibrate_col_by, calibrate_vignetting = opt$calibrate_vignetting,
@@ -494,6 +564,13 @@ generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"
    todo <- chunks[vapply(chunks, function(k) any(!ep$done[ep$chunk == k]), TRUE)]
    message(sum(ep$done), "/", nrow(ep), " mosaics already made; ", length(todo), " chunk(s) to process")
 
+   # provenance: versions in the journal and in the metadata of the mosaics (CANOBS_MOSAIC_*)
+   eng_txt <- if (engine == "odm") {
+      o <- tryCatch(.find_odm(if (is.null(opt$odm_path)) canobs_config()$odm_path else opt$odm_path), error = function(e) NULL)
+      if (is.null(o)) "ODM (container)" else paste("ODM", .odm_version(o))
+   } else paste("Metashape", canobs_config()$versions$metashape %||% "?")
+   versions_txt <- paste0("canobsR ", .provenance()$canobsR, "; ", eng_txt)
+   message("versions: ", versions_txt)
    n_img <- tapply(plan$n_images, plan$chunk, sum)
    t_img <- NA_real_                                        # minutes per image, from the chunks of this run
    for (i in seq_along(todo)) {
@@ -507,9 +584,16 @@ generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"
       cat(format(Sys.time()), k, "\n", file = log, append = TRUE)
       old <- options(canobsR.call_log = log)
       t0 <- Sys.time()
-      fd <- rows$flights_dir[1]
-      src <- fd; proj <- file.path(d_proj, k)
-      if (!is.null(opt$stage_dir)) { src <- file.path(opt$stage_dir, "flights"); proj <- file.path(opt$stage_dir, "projects", k) }
+      paths <- unique(rows$path)
+      src <- dirname(paths[1]); proj <- file.path(d_proj, k); folders <- paths
+      if (!is.null(opt$stage_dir)) {
+         dir.create(opt$stage_dir, recursive = TRUE, showWarnings = FALSE)
+         stage <- normalizePath(opt$stage_dir, winslash = "/", mustWork = FALSE)
+         src <- file.path(stage, "flights"); proj <- file.path(opt$stage_dir, "projects", k)
+         folders <- .staged_names(paths, src)          # full paths: the epochs below are given for them
+      }
+      # epoch of each folder, decided by the plan
+      epochs_of <- stats::setNames(as.list(rows$epoch[match(paths, rows$path)]), folders)
       # disk: the chunk must fit (images copied, SfM block, dates processed at the same time)
       need <- .chunk_disk_gb(rows, staged = !is.null(opt$stage_dir), depth = opt$downscale_factor_depth_map)
       free <- .free_gb(proj)
@@ -524,12 +608,13 @@ generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"
       if (!resumed)
          message("disk: about ", round(need), " GB needed for ", k, " at most, ", round(free), " GB free (", dirname(proj), ")")
       err <- tryCatch({
-         if (!is.null(opt$stage_dir)) .stage_images(fd, unique(rows$folder), src)
+         if (!is.null(opt$stage_dir)) .stage_images(paths, folders)
          .timesift_chunk(path_in = src, out_dir_ortho = d_ortho, out_dir_DEM = if (keep_dem) d_dem else NULL,
                        out_dir_project = proj, data_type = opt$data_type, resol_ref = resolution, crs = crs,
                        site_name = opt$site_name, calibrate_col = opt$calibrate_col, sun_sensor = opt$sun_sensor,
                        from_mesh = opt$from_mesh, downscale_factor_alignement = opt$downscale_factor_alignement,
-                       downscale_factor_depth_map = opt$downscale_factor_depth_map, folder_names = unique(rows$folder),
+                       downscale_factor_depth_map = opt$downscale_factor_depth_map, folder_names = folders,
+                       epochs_of = epochs_of,
                        calibrate_col_by = opt$calibrate_col_by, engine = engine, odm_path = opt$odm_path,
                        odm_runner = opt$odm_runner, odm_args = opt$odm_args, overwrite = opt$overwrite,
                        check_dates = opt$check_dates, tempdir_custom = tmp_dir, keypoint_limit = opt$keypoint_limit,
@@ -549,8 +634,10 @@ generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"
       jr <- rbind(jr, data.frame(chunk = k, epoch = e_k$epoch, status = ifelse(ok, "done", "failed"),
                                  started = format(t0), minutes = round(mins, 1), file = e_k$file,
                                  message = if (is.null(err)) ifelse(ok, "", "mosaic not produced") else gsub("[\r\n]+", " ", err),
-                                 stringsAsFactors = FALSE))
+                                 versions = versions_txt, stringsAsFactors = FALSE))
       utils::write.csv(jr, f_journal, row.names = FALSE)
+      .stamp_mosaics(e_k[ok, ], rows, if (keep_dem) d_dem, versions_txt,
+                     c(new_set, list(downscale_factor_depth_map = opt$downscale_factor_depth_map)))
       .print_chunk_report(file.path(d_log, paste0("report_", k, ".json")), k)
       # images copied to stage_dir: deleted once the chunk is done (kept if it failed: the project, kept to resume,
       # has hard links to them anyway)
@@ -606,13 +693,40 @@ generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"
 
 # Copies the images (only) of some flight folders to a local folder, keeping the sub-folders; the files already there
 # with the same size are not copied again (a chunk resumed after an interruption). Network drives: 3 tries per file.
-.stage_images <- function(flights_dir, folders, dest) {
+# Folders where the flight folders `paths` are copied in `dest`: their names (a number added when two have the same)
+.staged_names <- function(paths, dest) {
+   b <- basename(paths)
+   n <- stats::ave(seq_along(b), b, FUN = seq_along)
+   file.path(dest, ifelse(n > 1, paste0(b, "_", n), b))
+}
+
+# Copy of the images of the flight folders `paths` to the folders `staged` (images already there are not copied again)
+# Provenance in the metadata of the mosaics (and elevation models) made: epoch, chunk, flight folders, versions,
+# settings (keys CANOBS_MOSAIC_*; terra::describe(file) shows them)
+.stamp_mosaics <- function(e_k, rows, d_dem, versions_txt, settings) {
+   if (!nrow(e_k)) return(invisible(0))
+   entries <- list()
+   for (i in seq_len(nrow(e_k))) {
+      r <- rows[rows$epoch == e_k$epoch[i], ]
+      items <- list(epoch = e_k$epoch[i], chunk = e_k$chunk[i], flight_folders = as.list(r$path),
+                    n_images = sum(r$n_images), versions = versions_txt, settings = settings)
+      entries[[length(entries) + 1]] <- list(file = e_k$file[i], items = items)
+      if (!is.null(d_dem)) entries[[length(entries) + 1]] <- list(file = file.path(d_dem, basename(e_k$file[i])), items = items)
+   }
+   tryCatch(.canobs_call("provenance", "stamp_many", entries = entries, prefix = "MOSAIC", .echo = FALSE),
+            error = function(e) message("(provenance not written in the metadata of the mosaics: ", conditionMessage(e), ")"))
+}
+
+.stage_images <- function(paths, staged) {
    t0 <- Sys.time()
+   dest <- unique(dirname(staged))[1]
    dir.create(dest, recursive = TRUE, showWarnings = FALSE)
    ext <- "\\.(jpe?g|tiff?|png|dng)$"
-   rel <- unlist(lapply(folders, function(f)
-      file.path(f, list.files(file.path(flights_dir, f), ext, recursive = TRUE, ignore.case = TRUE))))
-   from <- file.path(flights_dir, rel); to <- file.path(dest, rel)
+   lst <- lapply(paths, function(f) list.files(f, ext, recursive = TRUE, ignore.case = TRUE))
+   from <- unlist(Map(file.path, paths, lst), use.names = FALSE)
+   to <- unlist(Map(file.path, staged, lst), use.names = FALSE)
+   flights_dir <- paste(unique(dirname(paths)), collapse = ", ")
+   rel <- from
    size <- file.size(from)
    same <- file.exists(to) & file.size(to) == size
    todo <- is.na(same) | !same

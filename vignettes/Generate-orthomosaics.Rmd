@@ -55,7 +55,14 @@ Rules of the flight folder names:
   existing series. Each date and drone gives one mosaic, named `<date>[_<drone>]`: two drones flown the same day
   give `20220525.tif` and `20220525_Matrice4E.tif`.
 * One folder per flight. Two folders with the same date and drone (e.g. a site flown in two parts) make one mosaic.
+* One folder = the images of **one mosaic**: no copies of images in other folders, no images of another date. Data
+  must be clean before processing; `check_flights()` (next step) finds the duplicates and the folders whose images
+  were taken on several days.
 * Avoid spaces and accents in the paths (some photogrammetry tools fail with them).
+
+canobsR never moves, renames or modifies the flight folders. If they are organised otherwise (e.g. in one folder per
+sector of the site), they do not need to be reorganised: give the **full path** of each flight folder in a plan made
+by hand (section *Change the plan*).
 
 ## 2. Check the flights
 
@@ -170,9 +177,33 @@ The plan can be edited, in R or as a CSV file in a spreadsheet, **before the chu
 plan$chunk[plan$epoch == "20230105"] <- "chunk_002"          # move a date to another chunk
 generate_mosaics(plan)
 
-# or: edit plan.csv (or make your own: columns chunk, folder, flights_dir), then
+# or: edit plan.csv (or make your own: columns chunk and path), then
 generate_mosaics("D:/bouamir/2_mosaics/plan.csv")
 ```
+
+* **Flight folders anywhere**: a plan made by hand needs two columns, `chunk` and `path`, the full path of each flight
+  folder. The folders can be in several places (e.g. one folder per sector), and two of them can have the same
+  name. In a spreadsheet:
+
+  ```
+  chunk,path
+  chunk_001,D:/paracou/sector_P1/2023/RGB_20230328
+  chunk_001,D:/paracou/sector_P2/2023/RGB_20230328
+  chunk_001,D:/paracou/sector_P1/2024/RGB_20241210
+  ```
+
+* **Epoch of a folder** (the name of its mosaic): by default the date (and drone) of its name. The column `epoch` can
+  be edited: the date `YYYYMMDD` of the mosaic, optionally followed by `_<drone>`. Folders with the same epoch make
+  one mosaic and must be in the same chunk. Example: a flight started on 27 March and finished the next day, in two
+  folders `RGB_20230327` and `RGB_20230328`, for one mosaic:
+
+  ```{r}
+  plan$epoch[plan$folder == "RGB_20230328"] <- "20230327"
+  plan$chunk[plan$epoch == "20230327"] <- plan$chunk[plan$folder == "RGB_20230327"]
+  generate_mosaics(plan)
+  ```
+
+  The epochs edited are kept when `plan_mosaics()` is run again for new flights.
 
 * **Another chunk size** for dates not processed yet: `plan_mosaics(flights_dir, out_dir, chunk_size = 8,
   overwrite = TRUE)` plans all the dates again. Do it before the first run; afterwards, edit the rows of the chunks
@@ -234,10 +265,10 @@ engine odm, 0.05 m, EPSG:32633
 and a report at the end. The results, in `out_dir`:
 
 ```
-orthomosaics/   20220427.tif, 20220511.tif, ..., 20220525_Matrice4E.tif
+orthomosaics/   20220427.tif, 20220511.tif, ..., 20220525_Matrice4E.tif  (versions and settings in their metadata: terra::describe(file))
 dem/            (keep_dem = TRUE)
 plan.csv        chunks of dates
-journal.csv     one row per mosaic: chunk, status (done / failed), time, error message
+journal.csv     one row per mosaic: chunk, status (done / failed), time, error message, versions (canobsR, engine)
 settings.json   settings of the series (engine, resolution, crs, ...)
 logs/           full output of each chunk
 ```

@@ -50,6 +50,20 @@ names(gcc) <- substr(basename(f), 1, 8)
   New dates that extend the site enlarge the common grid: the alignment of the cells is the same, but the files of
   the earlier dates then have a smaller extent (`terra::extend()` before stacking, or `overwrite = TRUE`).
 
+## Elevation models
+
+`dem = TRUE` also aggregates the elevation model of each mosaic (same file name), on **the same grid** as the mosaics
+(mean elevation of the valid pixels of each cell): `out_dir/dem/<mosaic name>_50cm.tif`, one band `elevation`. By
+default, the folder `dem` inside `mosaics_dir` (elevation models aligned by `align_mosaics(dem = TRUE)`), or next to
+it (made by `generate_mosaics(keep_dem = TRUE)`); `dem` can also be the path of the folder.
+
+```{r}
+aggregate_mosaics("D:/bouamir/3_aligned", "D:/bouamir/4_mosaics_50cm", indices = "GCC", dem = TRUE)
+```
+
+The versions, settings and source file are written in the metadata of each output, with those of the steps before
+(`terra::describe(file)`).
+
 ## The indices
 
 ```{r}

@@ -50,3 +50,10 @@
    if (is.null(u) || is.na(u)) u <- "https://ppierre22.github.io/canObsR/"
    paste0(sub("/?$", "/", u), page)
 }
+
+# Provenance written by canobspy in the journals and in the metadata of the GeoTIFF files it makes: version and
+# commit of canobsR (the versions of AROSICS, GDAL and of the photogrammetry engine are added on the Python side)
+.provenance <- function(...) {
+   b <- sub(", built .*$", "", .canobs_build())
+   c(list(canobsR = if (is.na(b)) as.character(utils::packageVersion("canobsR")) else b), list(...))
+}

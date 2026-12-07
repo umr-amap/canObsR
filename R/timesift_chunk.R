@@ -88,6 +88,9 @@
 #' @param folder_names character. Names of the subfolders of `path_in` to process. By default, all the subfolders with a
 #'   date (YYYYMMDD) in their name (all the subfolders with `group_by_flight = TRUE`); the others are ignored
 #'   and listed in a message. Folders whose name starts with "." or "_", and `time-sift-block`, are always ignored.
+#'   Full paths of flight folders (anywhere) are also accepted.
+#' @param epochs_of named list: epoch of each folder of `folder_names` (names: the folders as given), replacing the
+#'   date of the folder name (the column epoch of the plan of [plan_mosaics()]).
 #' @param engine character. Photogrammetry software used: "odm" (OpenDroneMap, default) or "metashape".
 #' @param odm_path character. Only for `engine = "odm"`. With `odm_runner = "native"`, path to the ODM launcher (`run.bat` on Windows, `run.sh` on Linux). By default, the option `canobsR.odm_path`, then the environment variable `ODM_PATH`, then `C:/ODM/run.bat`. With "docker", name of the image (default "opendronemap/odm"). With "apptainer", path to the image file.
 #' @param odm_runner character. How ODM is launched: "auto" (default: native if found, else docker, else apptainer), "native", "docker" or "apptainer" (clusters).
@@ -161,7 +164,7 @@
                        site_name = "", calibrate_col = TRUE, sun_sensor = FALSE,
                        group_by_flight = FALSE, from_mesh = FALSE,
                        downscale_factor_alignement = 1L, downscale_factor_depth_map = 2L,
-                       suffix = "", folder_names = NULL,
+                       suffix = "", folder_names = NULL, epochs_of = NULL,
                        calibrate_col_by = c("chunk", "date"),
                        engine = c("odm", "metashape"),
                        odm_path = NULL, odm_runner = c("auto", "native", "docker", "apptainer"),
@@ -201,6 +204,7 @@
                            downscale_factor_depth_map = downscale_factor_depth_map,
                            suffix = suffix,
                            folder_names = folder_names,
+                           epochs_of = epochs_of,
                            keypoint_limit = as.integer(keypoint_limit),
                            tiepoint_limit = as.integer(tiepoint_limit)
                            )
@@ -263,6 +267,7 @@
                                   downscale_factor_depth_map = as.integer(downscale_factor_depth_map),
                                   suffix = suffix,
                                   folder_names = folder_names,
+                                  epochs_of = epochs_of,
                                   odm_path = odm_path,
                                   odm_runner = odm_runner,
                                   odm_args = as.list(as.character(odm_args)),

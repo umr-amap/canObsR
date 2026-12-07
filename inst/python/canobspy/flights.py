@@ -58,6 +58,28 @@ def list_flights(flights_dir, count_images=True):
     return out
 
 
+def folders_info(paths, count_images=True):
+    """
+    Like list_flights(), for flight folders given by their full paths (anywhere, e.g. in several site or sector
+    folders): list of dicts (path, folder, prefix, date, drone, epoch, n_images), in the order of paths.
+    """
+    out = []
+    for p in paths:
+        name = os.path.basename(os.path.normpath(p))
+        rec = parse_folder(name)
+        rec['path'] = p
+        if name in RESERVED or name.startswith(('.', '_')):
+            rec['epoch'] = None
+        n = 0
+        if count_images and os.path.isdir(p):
+            for _, dirs, files in os.walk(p):
+                dirs[:] = [x for x in dirs if x not in RESERVED]
+                n += sum(f.lower().endswith(IMG_EXT) for f in files)
+        rec['n_images'] = n
+        out.append(rec)
+    return out
+
+
 def data_report(flights_dir):
     """
     Flight folders for suggest_settings(): list_flights() plus, from the first image of each folder, the camera

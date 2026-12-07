@@ -37,10 +37,17 @@ def _metashape_activate(key):
     return {"ok": _metashape_valid(Metashape), "message": "activated" if _metashape_valid(Metashape) else "not valid after activation"}
 
 
+def _origin():
+    """Folder of the canobspy actually imported (it must be the one of the installed R package canobsR)."""
+    import os
+    import canobspy
+    return os.path.dirname(os.path.abspath(canobspy.__file__)).replace("\\", "/")
+
+
 def _versions():
     import canobspy
     out = {"python": platform.python_version(), "canobspy": canobspy.__version__,
-           "executable": sys.executable.replace("\\", "/")}
+           "canobspy_path": _origin(), "executable": sys.executable.replace("\\", "/")}
     for name, mod, attr in (("numpy", "numpy", "__version__"), ("gdal", "osgeo.gdal", "__version__"),
                             ("arosics", "arosics", "__version__"), ("metashape", "Metashape", None)):
         try:
@@ -81,11 +88,11 @@ def main(argv=None):
         try:
             fun = getattr(importlib.import_module(f"canobspy.{module}"), function)
             res = fun(**kwargs)
-            out = {"ok": True, "result": res}
+            out = {"ok": True, "result": res, "origin": _origin()}
         except BaseException as e:  # noqa: BLE001 - the error is sent back to R
             if not isinstance(e, (ValueError, FileNotFoundError)):    # errors of use: the message is enough
                 traceback.print_exc()
-            out = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+            out = {"ok": False, "error": f"{type(e).__name__}: {e}", "origin": _origin()}
         with open(result_file, "w", encoding="utf-8") as f:
             json.dump(out, f, default=str)
         return 0 if out["ok"] else 1

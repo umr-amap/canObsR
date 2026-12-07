@@ -34,8 +34,8 @@ plan_mosaics(
 }
 \value{
 The plan (class \code{canobs_plan}, printed as a summary per chunk): a data.frame with one row per flight
-folder: \code{chunk}, \code{epoch} (name of the mosaic), \code{date}, \code{drone}, \code{folder}, \code{n_images}, \code{flights_dir}. Its folder
-of results is kept (\code{attr(plan, "out_dir")}).
+folder: \code{chunk}, \code{epoch} (name of the mosaic), \code{date} and \code{drone} (of the epoch), \code{folder}, \code{n_images},
+\code{flights_dir}, \code{path} (full path of the flight folder). Its folder of results is kept (\code{attr(plan, "out_dir")}).
 }
 \description{
 Time-SIFT processes several dates together (one photogrammetric block), which makes their mosaics consistent
@@ -60,23 +60,37 @@ dates make new chunks: run \code{plan_mosaics()} again, then \code{\link[=genera
 }
 
 The flight folders are named \verb{<prefix>_<YYYYMMDD>[_<drone>]}, e.g. \code{RGB_20250101} (main drone of the site) and
-\code{RGB_20250115_Matrice4E}. A mosaic is made for each epoch: the date, followed by the drone if the folder names
-one (\code{20250101}, \verb{20250115_Matrice4E}).
+\code{RGB_20250115_Matrice4E}. A mosaic is made for each epoch: by default the date of the folder name, followed by the
+drone if the folder names one (\code{20250101}, \verb{20250115_Matrice4E}). All the images of a folder make one mosaic,
+whatever the dates of the images (a flight finished the next day, e.g. after rain, gives one mosaic):
+\code{\link[=check_flights]{check_flights()}} reports the folders whose images were taken on several days. The column \code{epoch} of the plan
+can be edited (see below).
+
+The flight folders are never moved, renamed or modified: the plan only refers to them (column \code{path}).
 }
 \section{Plan made or edited by hand}{
 
 \code{\link[=generate_mosaics]{generate_mosaics()}} takes the plan as an R table or as the path of a CSV file. Only two columns are needed:
-\code{chunk} (any name) and \code{folder} (flight folder), plus \code{flights_dir} (folder of the flight folders) as a column or
-given to \code{\link[=generate_mosaics]{generate_mosaics()}}. The other columns are filled from the folders: \code{epoch} (name of the mosaic: the
-date, and the drone, of the folder name), \code{date}, \code{drone}, \code{n_images}. Several folders of the same epoch (two
-flights of the same day) make one mosaic and must be in the same chunk. Edit only the chunks not processed yet:
-the chunks already processed keep their mosaics.
+\code{chunk} (any name) and \code{path} (full path of the flight folder). The flight folders can then be anywhere, e.g. in
+the folders of several sectors of a site, without reorganising them; two of them can have the same name. Instead
+of \code{path}, \code{folder} (name of the flight folder) and \code{flights_dir} (folder that contains it, as a column or given to
+\code{\link[=generate_mosaics]{generate_mosaics()}}) are also accepted. The other columns are filled from the folders: \code{epoch}, \code{date}, \code{drone},
+\code{n_images}.
+
+\strong{Epoch}: by default the date (and drone) of the folder name. A value given in the column \code{epoch} replaces it:
+the date \code{YYYYMMDD} of the mosaic, optionally followed by \verb{_<drone>}. Several folders of the same epoch make one
+mosaic, and must be in the same chunk; e.g. a flight started on 27/03 and finished on 28/03 in two folders
+\code{RGB_20230327} and \code{RGB_20230328}: epoch \code{20230327} for both, one mosaic \code{20230327}. The epochs edited are kept
+when \code{plan_mosaics()} is run again (new flights). Edit only the chunks not processed yet: the chunks already
+processed keep their mosaics.
 
 \if{html}{\out{<div class="sourceCode">}}\preformatted{plan <- plan_mosaics(flights_dir, out_dir)
 plan$chunk[plan$epoch == "20230105"] <- "chunk_002"      # move a date to another chunk
+plan$epoch[plan$folder == "RGB_20230328"] <- "20230327"   # one mosaic with the folder of the day before,
+plan$chunk[plan$epoch == "20230327"] <- plan$chunk[plan$folder == "RGB_20230327"]   # in the same chunk
 generate_mosaics(plan)
 
-generate_mosaics("D:/site/my_plan.csv", out_dir)         # a plan made in a spreadsheet
+generate_mosaics("D:/site/my_plan.csv", out_dir)         # a plan made in a spreadsheet (columns chunk, path)
 }\if{html}{\out{</div>}}
 }
 

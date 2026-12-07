@@ -4,7 +4,14 @@
 \alias{aggregate_mosaics}
 \title{Lighter mosaics: coarser resolution and spectral indices}
 \usage{
-aggregate_mosaics(mosaics_dir, out_dir, resolution = 0.5, indices = NULL, ...)
+aggregate_mosaics(
+  mosaics_dir,
+  out_dir,
+  resolution = 0.5,
+  indices = NULL,
+  dem = FALSE,
+  ...
+)
 }
 \arguments{
 \item{mosaics_dir}{character. Folder of the mosaics.}
@@ -16,13 +23,18 @@ aggregate_mosaics(mosaics_dir, out_dir, resolution = 0.5, indices = NULL, ...)
 \item{indices}{character. Indices to add after R, G and B, e.g. \code{c("GCC", "VARI")} (names and formulas: section
 Indices below), \code{"all"} for all of them; NULL (default) for R, G, B only.}
 
+\item{dem}{\code{FALSE} (default), \code{TRUE} or the folder of the elevation models. \code{TRUE}: the folder \code{dem} inside
+\code{mosaics_dir} (output of \code{\link[=align_mosaics]{align_mosaics()}} with \code{dem = TRUE}), otherwise next to it (output of
+\code{\link[=generate_mosaics]{generate_mosaics()}} with \code{keep_dem = TRUE}).}
+
 \item{...}{Advanced options (an unknown name is an error): \code{common_extent} (TRUE), \code{min_coverage} (0.5: minimum
 fraction of a cell covered by mosaic pixels), \code{background} (c(255, 0): values of the background in the 3 bands),
 \code{overwrite} (FALSE), \code{epochs} (names of the mosaics to process), \code{suffix} (default "50cm" for 0.5 m).}
 }
 \value{
 Invisibly, a data.frame with one row per mosaic: \code{file}, \code{output}, \code{status} ("done", "exists",
-"failed"), \code{hectares}, \code{seconds}.
+"failed"), \code{hectares}, \code{seconds}, and \code{dem} (with \code{dem}: "done", "exists", "no elevation model" or "failed").
+A warning lists the mosaics that failed.
 }
 \description{
 Makes, for each orthomosaic of \code{mosaics_dir} (typically the aligned mosaics of \code{\link[=align_mosaics]{align_mosaics()}}), a lighter
@@ -37,6 +49,11 @@ RGB spectral indices (see \code{\link[=rgb_indices]{rgb_indices()}} for the list
 of mosaic pixels are no data (NaN).
 \item Output: \verb{out_dir/<mosaic name>_50cm.tif} (\verb{_1m} for 1 m, etc.), float32, one band per variable, named (\code{R},
 \code{G}, \code{B}, \code{GCC}, ...). Mosaics already done are skipped: the function can be run again after new dates.
+\item \strong{Elevation models} (\code{dem = TRUE}): the elevation model of each mosaic (same file name; by default the folder
+\code{dem} written by \code{\link[=align_mosaics]{align_mosaics()}} in its output, or by \code{\link[=generate_mosaics]{generate_mosaics()}} next to its mosaics) is aggregated
+too, on \strong{the same grid} as the mosaics (mean elevation of the valid pixels of each cell):
+\verb{out_dir/dem/<mosaic name>_50cm.tif}, one band \code{elevation}.
+\item The versions and settings used are written in the metadata of each output (\code{terra::describe(file)}).
 }
 }
 \section{Indices}{
@@ -68,5 +85,7 @@ coordinates (r = R / (R + G + B), etc.).\tabular{lll}{
 \dontrun{
 aggregate_mosaics("D:/bouamir/3_aligned", "D:/bouamir/4_mosaics_50cm", indices = c("GCC", "RCC", "BCC", "VARI"))
 s <- terra::rast(list.files("D:/bouamir/4_mosaics_50cm", full.names = TRUE))   # all dates, all bands
+# with the elevation models aligned by align_mosaics(dem = TRUE)
+aggregate_mosaics("D:/bouamir/3_aligned", "D:/bouamir/4_mosaics_50cm", dem = TRUE)
 }
 }
