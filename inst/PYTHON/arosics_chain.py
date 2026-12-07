@@ -520,8 +520,6 @@ def complete_arosics_process(path_in,
             raise ValueError(f"The specified path '{path_in}' is not a file nor a directory.")
         
     finally:
-        print("rm temp files : ", rm_temp_files)
-        print("tmp_path : ", tmp_path)
         # Deletes temp files even if an error occurs
         if rm_temp_files and "_temp" in tmp_path:             # additionnal verif just to be sure
             shutil.rmtree(tmp_path)
