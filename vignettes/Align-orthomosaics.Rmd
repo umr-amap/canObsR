@@ -12,28 +12,96 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = FALSE)
 ```
 
 The mosaics of one Time-SIFT chunk are consistent with each other, but two chunks, or two drones, can be shifted by
-some decimetres to metres (the GPS of the drones is not more accurate). Following a tree crown over time needs
-mosaics that overlay to a few centimetres: `align_mosaics()` co-registers all the mosaics of a series with
-[AROSICS](https://github.com/GFZ/arosics) (Scheffler et al. 2017).
+some decimetres to metres: the mosaics are placed by the GPS of the drone, which is not more accurate. Following a
+tree crown over time needs mosaics that overlay to a few centimetres: `align_mosaics()` co-registers all the mosaics
+of a series with [AROSICS](https://github.com/GFZ/arosics) (Scheffler et al. 2017).
+
+**A reference is needed**: a well georeferenced raster of the site, on which the mosaics are aligned, e.g. a lidar
+model (surface model, canopy height model, intensity image) or an orthophoto with ground control points. By default
+(`mode = "fixed"`) all the dates are aligned on it:
+
+```{r}
+library(canobsR)
+align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned",
+              reference = "D:/bouamir/lidar/dsm_2022.tif")
+```
 
 ## How it works
 
-Two choices: **how** each mosaic is corrected (`method`: local or global) and **on what** (`mode`: the reference,
-see the three modes below).
+Two choices: **on what** each mosaic is aligned (`mode`: one reference, the previous date, or the closest of several
+dated references) and **how** it is corrected (`method`: local or global).
 
 For each mosaic (the *target*):
 
-1. a **reference** is chosen (`mode`), aggregated to 0.5 m and converted to grey (mean of the RGB bands; the white
-   background is ignored). At 5 cm the result is practically the same, many times slower;
+1. its **reference** (`mode`) is aggregated to 0.5 m (`ref_resolution`): at 5 cm the result is practically the
+   same, many times slower. An RGB raster (a reference orthophoto, or a mosaic of the series in mode
+   `"previous"`) is converted to grey, the mean of its RGB bands (white background = no data). A single-band
+   reference, such as a lidar model, keeps its values (band 1, only aggregated): the channels of an RGB image are
+   averaged, never the values of a lidar model. AROSICS then matches the grey level of the mosaic with this band;
 2. AROSICS measures the shift between the target and the reference (`method`):
    * `"local"` (default): on a **grid of tie points** (one every 200 pixels of the target, i.e. 10 m at 5 cm), by
-     correlation of 200 x 200 pixel windows, and removes the unreliable points;
+     correlation of 200 x 200 pixel windows of the reference (100 m at 0.5 m), and removes the unreliable points;
    * `"global"`: **one shift** for the whole mosaic, by correlation of a single 512 x 512 pixel window of the
      reference (256 m at 0.5 m), at the centre of the overlap or at `window_pos`;
 3. the correction is applied to the whole target, at its own resolution, and the aligned mosaic is written in
    `out_dir` with the same file name:
    * `"local"`: the shifts, interpolated between the points, **warp** the target (resampled);
    * `"global"`: the target is **moved** as a whole (its origin changes; the pixels are not resampled).
+
+## Three modes: on what each date is aligned
+
+### `"fixed"` (default): all the dates on one reference
+
+```{r}
+library(canobsR)
+mosaics <- "D:/bouamir/2_mosaics/orthomosaics"
+lidar   <- "D:/bouamir/lidar/dsm_2022.tif"
+
+align_mosaics(mosaics, "D:/bouamir/3_aligned", reference = lidar)
+```
+
+Each mosaic is aligned directly on the same reference, so errors cannot accumulate along the series. The reference
+can be an RGB orthophoto or a single-band raster such as a lidar model. Works best when the reference and the
+mosaics look alike (season, resolution, what the band shows; see *When the alignment is poor in a part of the site*).
+
+### `"previous"`: the first date on the reference, then each date on the one before
+
+```{r}
+library(canobsR)
+mosaics <- "D:/bouamir/2_mosaics/orthomosaics"
+lidar   <- "D:/bouamir/lidar/dsm_2022.tif"
+
+align_mosaics(mosaics, "D:/bouamir/3_aligned_previous", mode = "previous", reference = lidar)
+```
+
+The mosaics are taken in chronological order (date in the file name; with one transformation per chunk, the chunks
+in the order of their measured mosaics). The **first date is aligned on the reference**. Then each mosaic is aligned
+on the **last mosaic already aligned** that covers at least 90 % of the site (of the largest mosaic): a partial
+flight is aligned, but is not used as a reference. Each date is thus compared with a recent one (similar vegetation,
+similar light), which matches better than a reference of another season or another sensor; small errors can
+accumulate along a long series.
+
+Without `reference`, the first date is the **anchor** of the series: it is not moved (with the mosaics of its chunk),
+and the series is consistent with itself but placed by the GPS of the drone on that date.
+
+### `"nearest"`: each date on the closest of several dated references
+
+```{r}
+library(canobsR)
+mosaics <- "D:/bouamir/2_mosaics/orthomosaics"
+refs    <- "D:/bouamir/references"     # ref_20220115.tif, ref_20230120.tif, ... (date in the file names)
+
+align_mosaics(mosaics, "D:/bouamir/3_aligned_refs", mode = "nearest", reference = refs)
+```
+
+`reference` is a folder of rasters with a date in their file name. Each mosaic is aligned on the closest one in
+time, before or after (the one before if two are as close): useful for long series with one reference per year or
+per season (e.g. a few mosaics carefully aligned on a lidar model, one per season).
+
+In all the modes, the reference can be in **another coordinate system** than the mosaics (e.g. a lidar model in
+another EPSG): its 0.5 m version, in `out_dir/_references/`, is then made in the system of the mosaics; the
+reference itself is not modified. A reference without coordinate system is refused (define it first, e.g. with
+`gdal_edit.py -a_srs`).
 
 ## Local or global?
 
@@ -51,8 +119,8 @@ its own small deformations, so `"local"` is the default. `"global"` is enough wh
 Both can be compared on the same series in two `out_dir`:
 
 ```{r}
-align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned")                       # local
-align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_global", method = "global")
+align_mosaics(mosaics, "D:/bouamir/3_aligned", reference = lidar)                          # local
+align_mosaics(mosaics, "D:/bouamir/3_aligned_global", reference = lidar, method = "global")
 ```
 
 Run again in the same `out_dir` with the other method, the mosaics are aligned again.
@@ -72,54 +140,20 @@ measured one by one. The column `transform_from` of the journal gives, for each 
 shifts were measured. `share_by_chunk = FALSE` measures every mosaic (for example to check that a chunk is
 consistent); `plan = "..."` gives the plan when it is elsewhere.
 
-## Mode `"previous"`: each date on the one before (default)
+## When the alignment is poor in a part of the site
 
-```{r}
-library(canobsR)
-align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned")
-```
+With `method = "local"`, a zone without valid tie points gets the shifts of the nearest valid points, interpolated
+or extrapolated: it can end up worse than before the alignment. To find out, open the tie points of the mosaic
+(`out_dir/tie_points/*.csv`, coordinates `X_MAP`, `Y_MAP`) in QGIS over the mosaic: the valid points have
+`OUTLIER = False` and `ABS_SHIFT` other than -9999; look at their density and at `RELIABILITY` in the zone. Then:
 
-The mosaics are taken in chronological order (date in the file name; with one transformation per chunk, the chunks
-in the order of their measured mosaics). The first one is the **anchor** of the series: it is copied as it is (with
-the mosaics of its chunk). Each next mosaic is aligned on the **last mosaic already aligned** that covers at least
-90 % of the site (of the largest mosaic): a partial flight is aligned, but is not used as a reference. The whole series is
-thus brought onto the geometry of the first date, step by step, each date being compared with a recent one (similar
-vegetation, similar light).
-
-To bring the series onto an external reference (for example an orthophoto with ground control points), give it:
-the first mosaic is then aligned on it, and the others follow.
-
-```{r}
-align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned",
-              reference = "D:/bouamir/reference/ortho_gcp_2022.tif")
-```
-
-## Mode `"fixed"`: all the dates on one reference
-
-```{r}
-align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_lidar",
-              mode = "fixed", reference = "D:/bouamir/lidar/canopy_model_2022.tif")
-```
-
-Each mosaic is aligned directly on the same reference, so errors cannot accumulate along the series. The reference
-can be an RGB mosaic or a single-band raster, such as a lidar canopy height model: AROSICS then matches the grey
-level of the mosaic with the shapes of the crowns of the model. Works best when the reference and the mosaics are
-not too different (season, resolution).
-
-The reference can be in **another coordinate system** than the mosaics (e.g. a lidar model in another EPSG): its grey
-0.5 m version, in `out_dir/_references/`, is then made in the system of the mosaics; the reference itself is not
-modified. A reference without coordinate system is refused (define it first, e.g. with `gdal_edit.py -a_srs`).
-
-## Mode `"nearest"`: a set of dated references
-
-```{r}
-align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_refs",
-              mode = "nearest", reference = "D:/bouamir/references")
-```
-
-`reference` is a folder of rasters with a date in their file name (`ref_20220115.tif`, `ref_20230120.tif`, ...).
-Each mosaic is aligned on the closest one in time, before or after (the one before if two are as close): useful for
-long series with one reference per year or per season.
+* **a reference that looks more like the photos**: AROSICS correlates grey levels. A lidar surface model gives
+  heights, not brightness: few points pass the reliability filter when they look too different (the log of AROSICS
+  then says that most tie points have a reliability lower than 60 %). A hillshade of the surface model (sun from
+  the side of the flights; `terra::shade()` in R), or a lidar intensity image, often looks closer to an RGB photo;
+* **larger matching windows**, more robust in low texture: `window_size = 400` (200 m at 0.5 m);
+* **`method = "global"`**, if the mosaic is only offset: one shift, no deformation, nothing extrapolated;
+* a reference of the **same season** and resolution, or `mode = "previous"` after a first date well aligned.
 
 ## One mosaic
 

@@ -25,16 +25,23 @@
 #'
 #' Run again with the other `method`, the mosaics are aligned again; to compare both, give two `out_dir`.
 #'
-#' The reference is first aggregated to `ref_resolution` (0.5 m) and converted to grey (mean of the RGB bands; white
-#' background = no data): the result is practically the same as at 5 cm, many times faster. Three modes (`mode`):
-#' * `"previous"` (default): each mosaic is aligned on the **last mosaic already aligned** before it in time that
-#'   covers at least `min_ref_coverage` (90 %) of the largest mosaic (partial flights are not used as references).
-#'   The first mosaic is the anchor of the series and is not moved, unless `reference` is given: it is then aligned
-#'   on it;
-#' * `"fixed"`: all the mosaics on **one reference raster** (`reference`): an RGB mosaic, or a single-band raster
-#'   (e.g. a lidar canopy model or intensity image);
+#' **A reference is needed**: the drone mosaics are placed by the GPS of the drone (decimetres to metres), and are
+#' aligned on a well georeferenced raster: a lidar model (surface model, canopy height model, intensity), an
+#' orthophoto with ground control points... Three modes (`mode`):
+#' * `"fixed"` (default): all the mosaics on **one reference raster** (`reference`): an RGB mosaic, or a single-band
+#'   raster (e.g. a lidar model). The errors cannot accumulate along the series;
+#' * `"previous"`: the first mosaic is aligned on `reference`, then each mosaic on the **last mosaic already
+#'   aligned** before it in time that covers at least `min_ref_coverage` (90 %) of the largest mosaic (partial flights
+#'   are not used as references): each date is compared with a recent one (similar vegetation and light). Without
+#'   `reference`, the first mosaic is the anchor of the series and is not moved: the series is consistent, but placed
+#'   by the GPS of its first date;
 #' * `"nearest"`: `reference` is a **folder of dated rasters** (`YYYYMMDD` in the file names): each mosaic is aligned
 #'   on the closest one in time, before or after (the one before if two are as close).
+#'
+#' The reference is first aggregated to `ref_resolution` (0.5 m): the result is practically the same as at 5 cm, many
+#' times faster. An RGB reference (or mosaic) is converted to grey (mean of the RGB bands; white background = no
+#' data); a single-band reference, such as a lidar model, keeps its values (band 1, only aggregated). AROSICS
+#' matches the grey level of the mosaic with this band: with a lidar surface model, the shapes of the crowns.
 #'
 #' Like [generate_mosaics()], it can be stopped and run again: `out_dir/align_journal.csv` records each mosaic as soon
 #' as it is aligned (reference, number of tie points, median shift), and the failed mosaics are retried. The tie
@@ -55,11 +62,13 @@
 #' @param out_dir character. Folder of the aligned mosaics. With one mosaic, also the path of the aligned file
 #'   (a `.tif` name: written under this name; a folder: same name as the mosaic). The journal, tie points and grey
 #'   references are written in its folder. The aligned file never replaces the mosaic.
-#' @param mode character. Reference of each mosaic: `"previous"`, `"fixed"` or `"nearest"` (see Description).
+#' @param mode character. Reference of each mosaic: `"fixed"` (default, one reference), `"previous"` or `"nearest"`
+#'   (see Description).
 #' @param method character. `"local"` (grid of tie points, mosaics warped) or `"global"` (one shift per mosaic, not
 #'   resampled). See Description.
-#' @param reference character. `"fixed"`: reference raster; `"nearest"`: folder of dated reference rasters;
-#'   `"previous"`: optional raster on which the first mosaic is aligned.
+#' @param reference character. `"fixed"`: the reference raster (needed); `"nearest"`: folder of dated reference
+#'   rasters; `"previous"`: the raster on which the first mosaic is aligned (without it, the series stays on the
+#'   geometry of its first date).
 #' @param dem `FALSE` (default), `TRUE` (folder `dem` next to `mosaics_dir`, as written by [generate_mosaics()]) or
 #'   the folder of the elevation models: the elevation model of each mosaic (same file name) is moved with the
 #'   transformation of its orthomosaic, in `out_dir/dem/`. Can be added afterwards: run again with `dem = TRUE`, the
@@ -111,23 +120,26 @@
 #' @export
 #' @examples
 #' \dontrun{
-#' # each date on the previous one
-#' align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned")
-#' # one mosaic on a lidar surface model, written under another name in another folder
-#' align_mosaics("E:/mosa/20261015_CocoaForFlux_ORTHO.tif", "E:/mosa/aligned/20261015_CocoaForFlux_ORTHO_aligned.tif",
-#'               reference = "D:/lidar/dsm.tif")
+#' # all the dates on a lidar surface model (mode "fixed", the default)
+#' align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned",
+#'               reference = "D:/bouamir/lidar/dsm_2022.tif")
 #' # same, one global shift per mosaic (no warping)
-#' align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_global", method = "global")
-#' # all the dates on a lidar canopy model
-#' align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_lidar",
-#'               mode = "fixed", reference = "D:/bouamir/lidar/chm_2022.tif")
-#' # with the elevation models of generate_mosaics(keep_dem = TRUE), moved like their orthomosaic
-#' align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned", dem = TRUE)
-#' # each date on the closest of a set of reference mosaics
+#' align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_global",
+#'               reference = "D:/bouamir/lidar/dsm_2022.tif", method = "global")
+#' # the first date on the lidar, then each date on the one before
+#' align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_previous",
+#'               mode = "previous", reference = "D:/bouamir/lidar/dsm_2022.tif")
+#' # each date on the closest of a set of dated references
 #' align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_refs",
 #'               mode = "nearest", reference = "D:/bouamir/references")
+#' # one mosaic, written under another name in another folder
+#' align_mosaics("E:/mosa/20261015_CocoaForFlux_ORTHO.tif", "E:/mosa/aligned/20261015_CocoaForFlux_ORTHO_aligned.tif",
+#'               reference = "D:/lidar/dsm.tif")
+#' # with the elevation models of generate_mosaics(keep_dem = TRUE), moved like their orthomosaic
+#' align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned",
+#'               reference = "D:/bouamir/lidar/dsm_2022.tif", dem = TRUE)
 #' }
-align_mosaics <- function(mosaics_dir, out_dir, mode = c("previous", "fixed", "nearest"),
+align_mosaics <- function(mosaics_dir, out_dir, mode = c("fixed", "previous", "nearest"),
                           method = c("local", "global"), reference = NULL, dem = FALSE, n_cores = "auto", ...) {
    mode <- match.arg(mode)
    method <- match.arg(method)
@@ -172,7 +184,13 @@ align_mosaics <- function(mosaics_dir, out_dir, mode = c("previous", "fixed", "n
    if (!is.null(dem_dir)) .check_not_inside(file.path(out_dir, "dem"), dem_dir,
                                             "the aligned elevation models would replace the elevation models")
    if (mode == "fixed" && (is.null(reference) || !file.exists(reference) || dir.exists(reference)))
-      stop("mode = \"fixed\": give the reference raster (reference = \"...tif\").", call. = FALSE)
+      stop(if (is.null(reference)) "A reference is needed: " else paste0("Reference not found: ", reference, ". "),
+           "mode = \"fixed\" (the default) aligns the mosaics on one well georeferenced raster: ",
+           "reference = \"...tif\" (a lidar model, an orthophoto with ground control points...). Without one, ",
+           "mode = \"previous\" aligns the series on its first date (see ?align_mosaics).", call. = FALSE)
+   if (mode == "previous" && is.null(reference) && !single)
+      message("mode = \"previous\" without reference: the first date is the anchor, not moved; the series is ",
+              "aligned on its geometry (GPS of the drone on that date).")
    if (mode == "nearest" && (is.null(reference) || !dir.exists(reference)))
       stop("mode = \"nearest\": give the folder of dated reference rasters (reference = \"...\").", call. = FALSE)
    if (mode == "previous" && !is.null(reference) && !file.exists(reference))

@@ -380,7 +380,7 @@ def _chunks_of(mosaics, plan):
     return out
 
 
-def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_resolution=0.5,
+def align_series(mosaics_dir, out_dir, mode='fixed', reference=None, ref_resolution=0.5,
                  min_ref_coverage=0.9, grid_res=200, window_size=200, max_shift=60, max_iter=100, n_cores=None,
                  min_points=10, resampling='cubic', overwrite=False, on_error='continue', epochs=None,
                  plan=None, share_by_chunk=True, max_candidates=3, max_memory_gb='auto', method='local',
@@ -462,8 +462,8 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
         if s_r is None:
             raise ValueError(f'The reference {r} has no coordinate system: define it (e.g. gdal_edit.py -a_srs) first')
         if not same_srs(s_r, srs_series):
-            log(f'Reference {os.path.basename(r)} in {srs_name(s_r)}, mosaics in {srs_name(srs_series)}: its grey '
-                f'version is reprojected in {srs_name(srs_series)} (the reference itself is not modified)')
+            log(f'Reference {os.path.basename(r)} in {srs_name(s_r)}, mosaics in {srs_name(srs_series)}: its '
+                f'{ref_resolution} m version is reprojected in {srs_name(srs_series)} (the reference itself is not modified)')
     log(f'Coordinate system of the mosaics: {srs_name(srs_series)}')
     out_of = lambda m: out_one if single else os.path.join(out_dir, os.path.basename(m[2]))   # noqa: E731
     by_epoch = {m[1]: m for m in mosaics}
@@ -527,7 +527,8 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
     # coverage (choice of the mosaic measured in each unit; mode previous: references covering enough of the site)
     cover = {}
     if mode == 'previous' or any(len(u) > 1 for u in units.values()):
-        log(f'Coverage of the {len(mosaics)} mosaics (grey {ref_resolution} m versions, cached in {d_ref})...')
+        log(f'Coverage of the {len(mosaics)} mosaics ({ref_resolution} m versions for the matching, cached in {d_ref}: '
+            f'grey for RGB rasters, band 1 for single-band rasters such as a lidar model)...')
         for d, e, p in mosaics:
             cover[e] = grey(p, 'mosaic_' + e)[1]
     cmax = max(cover.values()) if cover else 0

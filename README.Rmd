@@ -60,6 +60,7 @@ The flights of a site are in one folder, one subfolder per flight, named with it
 library(canobsR)
 flights <- "D:/my_site/1_flights"        # one folder per flight
 out     <- "D:/my_site/2_mosaics"
+ref     <- "D:/my_site/lidar/dsm.tif"  # well georeferenced reference: lidar model, orthophoto with GCPs...
 
 # 1. check the images
 chk <- check_flights(flights)
@@ -69,8 +70,8 @@ s <- suggest_settings(flights, out_dir = out)
 plan <- plan_mosaics(flights, out, settings = s)
 # 4. orthomosaics, chunk by chunk (Time-SIFT)
 generate_mosaics(plan, settings = s)
-# 5. co-registration of the chunks
-align_mosaics(file.path(out, "orthomosaics"), file.path(out, "aligned"))
+# 5. co-registration of all the dates on the reference
+align_mosaics(file.path(out, "orthomosaics"), file.path(out, "aligned"), reference = ref)
 # 6. 50 cm mosaics and spectral indices
 aggregate_mosaics(file.path(out, "aligned"), file.path(out, "mosaics_50cm"),
                   indices = c("GCC", "VARI"))
@@ -84,8 +85,10 @@ aggregate_mosaics(file.path(out, "aligned"), file.path(out, "mosaics_50cm"),
    plan in `plan.csv`. The plan can be edited in R or in a spreadsheet, or made by hand, before processing.
 4. `generate_mosaics()` makes one orthomosaic per date with Time-SIFT, chunk by chunk of the plan. It can stop and
    resume: the mosaics already made are kept.
-5. `align_mosaics()` co-registers the mosaics of all the chunks on one geometry (AROSICS, one transformation per
-   chunk).
+5. `align_mosaics()` co-registers all the mosaics on a **reference** (AROSICS, one transformation per chunk): the
+   drone GPS places the mosaics to decimetres or metres only, so a well georeferenced raster is needed, e.g. a lidar
+   model or an orthophoto with ground control points. By default all the dates are aligned on this reference
+   (`mode = "fixed"`); other modes in `vignette("Align-orthomosaics")`.
 6. `aggregate_mosaics()` makes lighter mosaics (0.5 m by default) with the spectral indices chosen
    (`rgb_indices()` lists them).
 
