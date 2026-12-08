@@ -377,6 +377,14 @@ The mosaics that could not be aligned (`status` `failed` in `align_journal.csv`)
 `align_mosaics()` ends with a warning listing them, and `aggregate_mosaics()` with a warning for the files it could
 not aggregate. Run the same command again to retry them (other options: `?align_mosaics`).
 
+### Hundreds of `Value 255 in the source dataset has been changed to 254` during `align_mosaics()`
+
+**Cause.** Warnings of GDAL, printed by AROSICS and each of its processes: the white pixels (255) of the mosaic are
+set to 254 so that 255 stays the no-data background. No effect on the alignment.
+
+**Corrected.** These warnings now go to `out_dir/logs/gdal_warnings.log`; one line at the end of `align_mosaics()`
+gives their number.
+
 ### `BrokenProcessPool` during `align_mosaics()`
 
 **Cause.** A process of AROSICS ran out of memory and was stopped by the system.

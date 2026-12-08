@@ -439,6 +439,7 @@ def align_series(mosaics_dir, out_dir, mode='fixed', reference=None, ref_resolut
     if dem_dir:
         _check_not_inside(os.path.join(out_dir, 'dem'), dem_dir)
     os.makedirs(out_dir, exist_ok=True)
+    gdal_log = _quiet_gdal_warnings(out_dir)
     from . import provenance as prov
     versions_txt = prov.text(provenance, arosics=True)
     params = {'method': method, 'mode': mode, 'ref_resolution': ref_resolution, 'max_shift': max_shift,
@@ -722,11 +723,49 @@ def align_series(mosaics_dir, out_dir, mode='fixed', reference=None, ref_resolut
 
     rows = [{f: jr[m[1]].get(f, '') for f in JOURNAL_FIELDS} for m in mosaics if m[1] in jr]
     failed = [r for r in rows if r['status'] == 'failed']
+    _summarise_gdal_warnings(gdal_log)
     log(f'Alignment: {len(rows) - len(failed)}/{len(mosaics)} mosaics aligned'
         + (f', {len(failed)} failed: ' + ', '.join(r['epoch'] for r in failed) if failed else '')
         + f' ({_fmt(time.time() - t_start)} for this run). Journal: {f_journal}')
     return rows
 
+
+def _quiet_gdal_warnings(out_dir):
+    """
+    The warnings of GDAL (printed by AROSICS and its processes, e.g. hundreds of 'Value 255 in the source dataset
+    has been changed to 254 ...') go to out_dir/logs/gdal_warnings.log instead of the console; the errors still
+    stop the step. CPL_LOG is read by GDAL at its first message, in this process and in the processes of AROSICS,
+    which inherit the environment. Returns the path of the file.
+    """
+    d = os.path.join(out_dir, 'logs')
+    os.makedirs(d, exist_ok=True)
+    f = os.path.join(d, 'gdal_warnings.log')
+    open(f, 'w').close()                         # the warnings of this run only
+    for k, v in (('CPL_LOG', f), ('CPL_LOG_APPEND', 'YES')):
+        os.environ[k] = v
+        try:
+            from osgeo import gdal
+            gdal.SetConfigOption(k, v)
+        except Exception:  # noqa: BLE001 - only the console is less quiet
+            pass
+    return f
+
+
+def _summarise_gdal_warnings(path):
+    """One line instead of the GDAL warnings of this run (written in `path`)."""
+    try:
+        with open(path, encoding='utf-8', errors='replace') as fh:
+            lines = [x for x in fh if x.strip()]
+    except OSError:
+        return
+    if not lines:
+        return
+    n254 = sum('changed to 254' in x for x in lines)
+    msg = f'GDAL: {len(lines)} warning(s) in {path}'
+    if n254:
+        msg += (f' ({n254} "Value 255 ... changed to 254": white pixels (255) of the mosaic set to 254, so that 255 '
+                f'stays the no-data background; no effect on the alignment)')
+    log(msg)
 
 def _same_path(a, b):
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))

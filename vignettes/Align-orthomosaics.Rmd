@@ -161,6 +161,69 @@ point. For more detail, open the tie points of the mosaic
 * **`method = "global"`**, if the mosaic is only offset: one shift, no deformation, nothing extrapolated;
 * a reference of the **same season** and resolution, or `mode = "previous"` after a first date well aligned.
 
+### What to read in the log
+
+For each mosaic measured with `method = "local"`, AROSICS prints how its tie points were kept or removed. The lines
+to look at, and the journal columns that summarise them (`align_journal.csv`):
+
+| Log of AROSICS | Meaning | Journal |
+|---|---|---|
+| `Calculating tie point grid (N points)` | candidates: points of the grid (`grid_res`) | `n_candidates` |
+| `Found N matches` | candidates where a correlation was found | |
+| `N tie points flagged by level 1 filtering (reliability)` | removed: reliability under `min_reliability` (60 %) | |
+| `... level 2 filtering (SSIM)` | removed: the match does not make the images more alike | |
+| `... level 3 filtering (RANSAC)` | removed: shift inconsistent with its neighbours | |
+| `N valid tie points remain after filtering` | **the points used to warp the mosaic** | `n_points`, `rejected_pct` |
+| `More than 70% of the found tie points have a reliability lower than 60%` | the reference and the mosaic look too different for these windows | |
+
+Many candidates but few valid points, most of them removed by level 1 (reliability): the windows are too small
+for this reference, or the reference does not look like the photos.
+
+### Example: one mosaic on a lidar surface model
+
+A mosaic of 137 ha at 5 cm aligned on a lidar surface model (one band of heights), with the default settings:
+
+```{r}
+align_mosaics("E:/mosa/20261015_CocoaForFlux_ORTHO.tif",
+              "E:/mosa/aligned/20261015_CocoaForFlux_ORTHO_aligned.tif",
+              reference = "D:/lidar/dsm.tif")
+```
+
+```
+Calculating tie point grid (13784 points) using 42 CPU cores...
+Found 7981 matches.
+7851 tie points flagged by level 1 filtering (reliability).
+392 tie points flagged by level 2 filtering (SSIM).
+0 tie points flagged by level 3 filtering (RANSAC)
+130 valid tie points remain after filtering.
+```
+
+Only 130 valid points of 13784 candidates: almost all were removed for their reliability. Three quarters of the
+site were well placed, but the north-east quarter had no valid point: its shifts were extrapolated, and it ended up
+worse than before the alignment. With larger matching windows:
+
+```{r}
+align_mosaics("E:/mosa/20261015_CocoaForFlux_ORTHO.tif",
+              "E:/mosa/aligned_w400/20261015_CocoaForFlux_ORTHO_aligned.tif",
+              reference = "D:/lidar/dsm.tif", window_size = 400)
+```
+
+```
+Found 10413 matches.
+5104 tie points flagged by level 1 filtering (reliability).
+208 tie points flagged by level 2 filtering (SSIM).
+224 tie points flagged by level 3 filtering (RANSAC)
+5083 valid tie points remain after filtering.
+```
+
+5083 valid points over the whole site, and the whole mosaic well placed. What `window_size = 400` changes: each
+tie point is measured by correlating a window of 400 x 400 pixels of the reference at 0.5 m (200 m instead of
+100 m). A larger window contains more crowns, so its pattern is more distinctive and the match more reliable,
+especially when the reference shows something else than the photos (heights instead of brightness). In return,
+each point is longer to compute (12 min instead of 7 here), and the shift of each point is an average over a larger
+area (the local deformations finer than about 200 m are smoothed). The tie points stay as dense (`grid_res`
+unchanged): only the size of the windows around them changes.
+
 ## One mosaic
 
 `align_mosaics()` also takes **one mosaic** (a `.tif` file, a date in its name is then not needed) and a reference.
@@ -197,7 +260,8 @@ The mosaics of `mosaics_dir` are only read: `out_dir` must be another folder (`a
 `mosaics_dir` itself or a folder inside it). In `out_dir`: the aligned mosaics, `align_journal.csv`, `tie_points/` (the
 tie points of each measure: position, shift, reliability, and the map of the shifts `<mosaic>_vector_map.jpeg`),
 `transforms/` (the shifts measured, applied to the other mosaics of the chunk), `_references/` (the 0.5 m
-references, kept to save time when running again) and `dem/`
+references, kept to save time when running again), `logs/` (the log of the run, and `gdal_warnings.log`: the warnings
+of GDAL, such as `Value 255 ... changed to 254`, kept out of the console and counted in one line at the end) and `dem/`
 (with `dem = TRUE`).
 
 ```{r}
