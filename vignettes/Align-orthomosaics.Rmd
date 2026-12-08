@@ -152,6 +152,9 @@ or extrapolated: it can end up worse than before the alignment. To find out, ope
   then says that most tie points have a reliability lower than 60 %). A hillshade of the surface model (sun from
   the side of the flights; `terra::shade()` in R), or a lidar intensity image, often looks closer to an RGB photo;
 * **larger matching windows**, more robust in low texture: `window_size = 400` (200 m at 0.5 m);
+* **a lower reliability threshold** for the tie points: `min_reliability = 30` (60 by default) keeps more points, but
+  also more false matches: check the result in QGIS; a smaller `max_shift` (e.g. `20`, 10 m at 0.5 m, when the real
+  shifts are a few metres) removes the false matches far away;
 * **`method = "global"`**, if the mosaic is only offset: one shift, no deformation, nothing extrapolated;
 * a reference of the **same season** and resolution, or `mode = "previous"` after a first date well aligned.
 
@@ -230,7 +233,7 @@ Advanced options of `align_mosaics()` (see `?align_mosaics`), with the values us
 | `grid_res` | 200 | local: distance between tie points, pixels of the mosaic (200 x 0.05 m = 10 m) |
 | `window_size` | 200 (local), 512 (global) | size of the matching windows, pixels of the reference (200 x 0.5 m = 100 m) |
 | `window_pos` | centre of the overlap | global: `c(x, y)` centre of the matching window, map units of the reference |
-| `min_reliability` | 50 | global: reliability of the shift (%) below which the mosaic fails |
+| `min_reliability` | 60 (local), 50 (global) | reliability estimated by AROSICS (%): local, below it a tie point is rejected; global, below it the mosaic fails |
 | `max_shift` | 60 | largest shift searched, pixels of the reference (60 x 0.5 m = 30 m) |
 | `max_iter` | 100 | iterations of the matching |
 | `n_cores` | `"auto"` | parallel processes: processors minus a few, limited by the memory (each process holds a copy of the mosaic band used for matching, ~2.5 GB for 300 ha at 5 cm); an argument of the function |

@@ -191,7 +191,7 @@ def _geotransform(path):
 
 
 def coregister(ref, target, out, grid_res=200, window_size=200, max_shift=60, max_iter=100, n_cores=None,
-               min_points=10, resampling='cubic', points_csv=None):
+               min_points=10, resampling='cubic', points_csv=None, min_reliability=60):
     """
     Aligns `target` (RGB mosaic) on `ref` (grey reference from grey_reference()) with AROSICS COREG_LOCAL, writes
     the aligned mosaic `out` (same resolution as the target) and returns (statistics, transformation). The
@@ -214,6 +214,7 @@ def coregister(ref, target, out, grid_res=200, window_size=200, max_shift=60, ma
     def run(k):
         c = COREG_LOCAL(ref, target, grid_res=grid_res, window_size=(window_size, window_size), max_shift=max_shift,
                         max_iter=max_iter, CPUs=k, nodata=(r_nd, s_nd), r_b4match=1, s_b4match=s_band,
+                        min_reliability=min_reliability,
                         path_out=tmp, fmt_out='GTIFF', out_crea_options=GTIFF_OPTIONS, resamp_alg_calc='cubic',
                         resamp_alg_deshift=resampling, align_grids=False, q=False, progress=False, ignore_errors=True)
         c.calculate_spatial_shifts()
@@ -384,7 +385,7 @@ def align_series(mosaics_dir, out_dir, mode='fixed', reference=None, ref_resolut
                  min_ref_coverage=0.9, grid_res=200, window_size=200, max_shift=60, max_iter=100, n_cores=None,
                  min_points=10, resampling='cubic', overwrite=False, on_error='continue', epochs=None,
                  plan=None, share_by_chunk=True, max_candidates=3, max_memory_gb='auto', method='local',
-                 window_pos=None, min_reliability=50, dem_dir=None, provenance=None, out_file=None):
+                 window_pos=None, min_reliability=None, dem_dir=None, provenance=None, out_file=None):
     """
     Aligns all the dated mosaics of mosaics_dir; results in out_dir (same file names), with align_journal.csv,
     the tie points (tie_points/), the transformations (transforms/) and the grey references (_references/).
@@ -401,6 +402,8 @@ def align_series(mosaics_dir, out_dir, mode='fixed', reference=None, ref_resolut
     global N_CORES, MAX_MEMORY_GB
     N_CORES, MAX_MEMORY_GB = n_cores or 'auto', max_memory_gb
     t_start = time.time()
+    if min_reliability is None:              # AROSICS: 60 % for the tie points (local); canobsR: 50 % (global)
+        min_reliability = 60 if method == 'local' else 50
     single = os.path.isfile(mosaics_dir)
     if out_file:
         out_dir = os.path.dirname(os.path.abspath(out_file))
@@ -417,7 +420,8 @@ def align_series(mosaics_dir, out_dir, mode='fixed', reference=None, ref_resolut
     versions_txt = prov.text(provenance, arosics=True)
     params = {'method': method, 'mode': mode, 'ref_resolution': ref_resolution, 'max_shift': max_shift,
               'max_iter': max_iter, 'resampling': resampling}
-    params.update({'grid_res': grid_res, 'window_size': window_size, 'min_points': min_points} if method == 'local'
+    params.update({'grid_res': grid_res, 'window_size': window_size, 'min_points': min_points,
+                   'min_reliability': min_reliability} if method == 'local'
                   else {'window_size': window_size, 'window_pos': window_pos, 'min_reliability': min_reliability})
 
     def stamp(path, m, rec):
@@ -612,7 +616,8 @@ def align_series(mosaics_dir, out_dir, mode='fixed', reference=None, ref_resolut
                         stats, transform = coregister(g, m[2], out_of(m), grid_res=grid_res, window_size=window_size,
                                                       max_shift=max_shift, max_iter=max_iter, n_cores=n_cores,
                                                       min_points=min_points, resampling=resampling,
-                                                      points_csv=os.path.join(d_pts, m[1] + '.csv'))
+                                                      points_csv=os.path.join(d_pts, m[1] + '.csv'),
+                                                      min_reliability=min_reliability)
                 except KeyboardInterrupt:
                     raise
                 except Exception as ex:  # noqa: BLE001 - next candidate, then recorded in the journal

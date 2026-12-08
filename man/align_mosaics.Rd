@@ -47,8 +47,9 @@ AROSICS parameters: \code{grid_res} (local only; 200: distance between tie point
 \code{window_size} (matching window, in pixels of the reference: 200 per tie point for \code{"local"}, 512 for the single
 window of \code{"global"}), \code{window_pos} (global only: \code{c(x, y)} centre of the matching window, in map units of the
 reference; default the centre of the overlap), \code{max_shift} (60 pixels), \code{max_iter} (100),
-\code{min_reliability} (global only; 50: reliability of the shift estimated by AROSICS, in \%, below which the mosaic
-fails), \code{max_memory_gb} (memory AROSICS may
+\code{min_reliability} (reliability estimated by AROSICS, in \%; local: 60, each tie point below it is rejected;
+lower it, e.g. to 30, when most tie points are rejected for reliability (AROSICS then says so in the log), at
+the risk of keeping more false matches; global: 50, the mosaic fails below it), \code{max_memory_gb} (memory AROSICS may
 use, for \code{n_cores = "auto"}; default 75 \% of the RAM), \code{min_points} (local only; 10: fewer valid tie points =
 failure), \code{resampling} ("cubic"); \code{overwrite}
 (FALSE), \code{on_error} ("continue" or "stop"), \code{epochs} (names of the mosaics to align, default all),
