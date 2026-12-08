@@ -384,10 +384,12 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
                  min_ref_coverage=0.9, grid_res=200, window_size=200, max_shift=60, max_iter=100, n_cores=None,
                  min_points=10, resampling='cubic', overwrite=False, on_error='continue', epochs=None,
                  plan=None, share_by_chunk=True, max_candidates=3, max_memory_gb='auto', method='local',
-                 window_pos=None, min_reliability=50, dem_dir=None, provenance=None):
+                 window_pos=None, min_reliability=50, dem_dir=None, provenance=None, out_file=None):
     """
     Aligns all the dated mosaics of mosaics_dir; results in out_dir (same file names), with align_journal.csv,
     the tie points (tie_points/), the transformations (transforms/) and the grey references (_references/).
+    mosaics_dir can also be one mosaic (a .tif file, a date in its name not needed); out_file: the path of the
+    aligned file (default out_dir/<same name>), out_dir is then its folder.
 
     Mosaics of the same Time-SIFT chunk (plan.csv of generate_mosaics) have the same geometry: with share_by_chunk,
     the transformation is measured once per chunk and reference, on its mosaic covering the largest area (or the
@@ -399,7 +401,15 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
     global N_CORES, MAX_MEMORY_GB
     N_CORES, MAX_MEMORY_GB = n_cores or 'auto', max_memory_gb
     t_start = time.time()
-    _check_not_inside(out_dir, mosaics_dir)
+    single = os.path.isfile(mosaics_dir)
+    if out_file:
+        out_dir = os.path.dirname(os.path.abspath(out_file))
+    if single:
+        out_one = out_file or os.path.join(out_dir, os.path.basename(mosaics_dir))
+        if _same_path(out_one, mosaics_dir):
+            raise ValueError(f'The aligned file would replace the mosaic {mosaics_dir}: give another name or folder.')
+    else:
+        _check_not_inside(out_dir, mosaics_dir)
     if dem_dir:
         _check_not_inside(os.path.join(out_dir, 'dem'), dem_dir)
     os.makedirs(out_dir, exist_ok=True)
@@ -421,8 +431,12 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
         os.makedirs(d, exist_ok=True)
     f_journal = os.path.join(out_dir, 'align_journal.csv')
     jr = {} if overwrite else _read_journal(f_journal)
-    mosaics = list_rasters(mosaics_dir)
-    if epochs:
+    if single:                                       # one mosaic: a date in its name is not needed
+        name = os.path.basename(mosaics_dir)
+        mosaics = [(date_of(name) or '', os.path.splitext(name)[0], os.path.abspath(mosaics_dir))]
+    else:
+        mosaics = list_rasters(mosaics_dir)
+    if epochs and not single:
         mosaics = [m for m in mosaics if m[1] in set(epochs)]
     if not mosaics:
         raise ValueError(f'No mosaic with a date (YYYYMMDD) in its name in {mosaics_dir}')
@@ -451,7 +465,8 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
             log(f'Reference {os.path.basename(r)} in {srs_name(s_r)}, mosaics in {srs_name(srs_series)}: its grey '
                 f'version is reprojected in {srs_name(srs_series)} (the reference itself is not modified)')
     log(f'Coordinate system of the mosaics: {srs_name(srs_series)}')
-    out_of = lambda m: os.path.join(out_dir, os.path.basename(m[2]))       # noqa: E731
+    out_of = lambda m: out_one if single else os.path.join(out_dir, os.path.basename(m[2]))   # noqa: E731
+    by_epoch = {m[1]: m for m in mosaics}
     # disk: each aligned mosaic is about the size of its source (LZW), plus 10 % margin and the small references
     from .resources import disk_free_gb
     todo_bytes = sum(os.path.getsize(m[2]) for m in mosaics
@@ -463,6 +478,7 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
                            f'another disk.')
     finished = lambda e: (jr.get(e, {}).get('status') in ('done', 'anchor')   # noqa: E731
                           and os.path.isfile(jr[e].get('file', ''))
+                          and (e not in by_epoch or _same_path(jr[e]['file'], out_of(by_epoch[e])))
                           and (jr[e].get('method') or 'local') == method)      # other method: aligned again
 
     def grey(path, tag):
@@ -681,6 +697,10 @@ def align_series(mosaics_dir, out_dir, mode='previous', reference=None, ref_reso
     return rows
 
 
+def _same_path(a, b):
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+
+
 def _check_not_inside(out, src):
     """The inputs are never overwritten: out must not be src, nor a folder inside it."""
     o, i = os.path.normcase(os.path.realpath(out)), os.path.normcase(os.path.realpath(src))
@@ -705,7 +725,7 @@ def _align_dems(mosaics, jr, dem_dir, out_dir, unit_tr, n_cores, versions_txt, p
     for m in todo:
         rec = jr[m[1]]
         src = os.path.join(dem_dir, os.path.basename(m[2]))
-        out = os.path.join(d_out, os.path.basename(m[2]))
+        out = os.path.join(d_out, os.path.basename(rec.get('file') or m[2]))     # name of the aligned mosaic
         if not os.path.isfile(src):
             rec['dem'] = 'no elevation model'
             continue

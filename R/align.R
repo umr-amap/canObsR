@@ -50,8 +50,11 @@
 #' transformation as their orthomosaic**, so that the two products of a date keep exactly the same geometry; they are
 #' written in `out_dir/dem/`. Their own geometry is not measured.
 #'
-#' @param mosaics_dir character. Folder of the orthomosaics (e.g. `out_dir/orthomosaics` of [generate_mosaics()]).
-#' @param out_dir character. Folder of the aligned mosaics.
+#' @param mosaics_dir character. Folder of the orthomosaics (e.g. `out_dir/orthomosaics` of [generate_mosaics()]),
+#'   or **one mosaic** (a `.tif` file; a date in its name is then not needed). One mosaic needs a `reference`.
+#' @param out_dir character. Folder of the aligned mosaics. With one mosaic, also the path of the aligned file
+#'   (a `.tif` name: written under this name; a folder: same name as the mosaic). The journal, tie points and grey
+#'   references are written in its folder. The aligned file never replaces the mosaic.
 #' @param mode character. Reference of each mosaic: `"previous"`, `"fixed"` or `"nearest"` (see Description).
 #' @param method character. `"local"` (grid of tie points, mosaics warped) or `"global"` (one shift per mosaic, not
 #'   resampled). See Description.
@@ -110,6 +113,9 @@
 #' \dontrun{
 #' # each date on the previous one
 #' align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned")
+#' # one mosaic on a lidar surface model, written under another name in another folder
+#' align_mosaics("E:/mosa/20261015_CocoaForFlux_ORTHO.tif", "E:/mosa/aligned/20261015_CocoaForFlux_ORTHO_aligned.tif",
+#'               reference = "D:/lidar/dsm.tif")
 #' # same, one global shift per mosaic (no warping)
 #' align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_global", method = "global")
 #' # all the dates on a lidar canopy model
@@ -140,9 +146,28 @@ align_mosaics <- function(mosaics_dir, out_dir, mode = c("previous", "fixed", "n
    opt <- utils::modifyList(.align_options, dots, keep.null = TRUE)
    if (!is.null(opt$window_pos)) opt$window_pos <- as.list(as.numeric(opt$window_pos))
    opt$on_error <- match.arg(opt$on_error, c("continue", "stop"))
-   if (!dir.exists(mosaics_dir)) stop("Folder not found: ", mosaics_dir, call. = FALSE)
-   .check_not_inside(out_dir, mosaics_dir, "the aligned mosaics would replace the mosaics")
-   dem_dir <- .dem_dir(dem, file.path(dirname(normalizePath(mosaics_dir, winslash = "/")), "dem"),
+   is_tif <- function(p) grepl("\\.tiff?$", p, ignore.case = TRUE)
+   single <- file.exists(mosaics_dir) && !dir.exists(mosaics_dir)       # one mosaic
+   out_file <- NULL
+   if (single) {
+      if (!is_tif(mosaics_dir)) stop("mosaics_dir: a folder of mosaics, or one mosaic (.tif): ", mosaics_dir, call. = FALSE)
+      if (is.null(reference)) stop("One mosaic: give the reference to align it on (reference = \"...tif\").",
+                                   call. = FALSE)
+      out_file <- if (is_tif(out_dir)) out_dir else file.path(out_dir, basename(mosaics_dir))
+      if (.same_dir(out_file, mosaics_dir))
+         stop("The aligned file would replace the mosaic (", mosaics_dir, "): give another name or folder in out_dir.",
+              call. = FALSE)
+      out_dir <- dirname(out_file)
+      dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+      out_file <- file.path(normalizePath(out_dir, winslash = "/"), basename(out_file))
+   } else {
+      if (!dir.exists(mosaics_dir)) stop("Folder or file not found: ", mosaics_dir, call. = FALSE)
+      if (is_tif(out_dir)) stop("out_dir: a folder for the aligned mosaics of a folder (a .tif name only for one mosaic).",
+                                call. = FALSE)
+      .check_not_inside(out_dir, mosaics_dir, "the aligned mosaics would replace the mosaics")
+   }
+   mosaics_folder <- if (single) dirname(normalizePath(mosaics_dir, winslash = "/")) else mosaics_dir
+   dem_dir <- .dem_dir(dem, file.path(dirname(normalizePath(mosaics_folder, winslash = "/")), "dem"),
                        "next to the mosaics (keep_dem = TRUE of generate_mosaics())")
    if (!is.null(dem_dir)) .check_not_inside(file.path(out_dir, "dem"), dem_dir,
                                             "the aligned elevation models would replace the elevation models")
@@ -155,16 +180,18 @@ align_mosaics <- function(mosaics_dir, out_dir, mode = c("previous", "fixed", "n
    dir.create(file.path(out_dir, "logs"), recursive = TRUE, showWarnings = FALSE)
    np <- function(p) if (is.null(p)) NULL else normalizePath(p, winslash = "/")
    rule <- strrep("=", 100)
-   message(rule, "\nalign_mosaics(): ", np(mosaics_dir), "\n  -> ", np(out_dir), "\n  method ", method, ", mode ", mode,
+   message(rule, "\nalign_mosaics(): ", np(mosaics_dir), "\n  -> ", if (single) out_file else np(out_dir),
+           "\n  method ", method, ", mode ", mode,
            if (!is.null(reference)) paste0(", reference ", reference), "\n", rule)
    old <- options(canobsR.call_log = file.path(out_dir, "logs", "align.log")); on.exit(options(old), add = TRUE)
    args <- c(list("align", "align_series", mosaics_dir = np(mosaics_dir), out_dir = np(out_dir), mode = mode,
                   method = method,
                   reference = np(reference), dem_dir = dem_dir, n_cores = n_cores,
-                  provenance = .provenance()), opt)
+                  provenance = .provenance(), out_file = out_file), opt)
    if (!is.null(opt$epochs)) args$epochs <- as.list(opt$epochs)
    # plan of generate_mosaics(): next to the mosaics folder (out_dir/plan.csv, mosaics in out_dir/orthomosaics)
-   if (is.null(opt$plan)) {
+   if (single) args$plan <- NULL
+   else if (is.null(opt$plan)) {
       p <- file.path(dirname(normalizePath(mosaics_dir, winslash = "/")), "plan.csv")
       if (file.exists(p)) args$plan <- p
    } else args$plan <- np(opt$plan)

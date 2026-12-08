@@ -121,6 +121,20 @@ align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_refs",
 Each mosaic is aligned on the closest one in time, before or after (the one before if two are as close): useful for
 long series with one reference per year or per season.
 
+## One mosaic
+
+`align_mosaics()` also takes **one mosaic** (a `.tif` file, a date in its name is then not needed) and a reference.
+`out_dir` is then the path of the aligned file (or a folder: same name as the mosaic):
+
+```{r}
+align_mosaics("E:/mosa/20261015_CocoaForFlux_ORTHO.tif",
+              "E:/mosa/aligned/20261015_CocoaForFlux_ORTHO_aligned.tif",
+              reference = "D:/lidar/dsm.tif")
+```
+
+The journal, tie points and grey references are written in the folder of the aligned file. The aligned file never
+replaces the mosaic (same path refused).
+
 ## Elevation models: the same transformation as the orthomosaic
 
 With `keep_dem = TRUE`, `generate_mosaics()` also makes the elevation model (DSM) of each date, in the folder `dem`

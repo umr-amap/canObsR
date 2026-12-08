@@ -16,9 +16,12 @@ align_mosaics(
 )
 }
 \arguments{
-\item{mosaics_dir}{character. Folder of the orthomosaics (e.g. \code{out_dir/orthomosaics} of \code{\link[=generate_mosaics]{generate_mosaics()}}).}
+\item{mosaics_dir}{character. Folder of the orthomosaics (e.g. \code{out_dir/orthomosaics} of \code{\link[=generate_mosaics]{generate_mosaics()}}),
+or \strong{one mosaic} (a \code{.tif} file; a date in its name is then not needed). One mosaic needs a \code{reference}.}
 
-\item{out_dir}{character. Folder of the aligned mosaics.}
+\item{out_dir}{character. Folder of the aligned mosaics. With one mosaic, also the path of the aligned file
+(a \code{.tif} name: written under this name; a folder: same name as the mosaic). The journal, tie points and grey
+references are written in its folder. The aligned file never replaces the mosaic.}
 
 \item{mode}{character. Reference of each mosaic: \code{"previous"}, \code{"fixed"} or \code{"nearest"} (see Description).}
 
@@ -137,6 +140,9 @@ at \code{ref_resolution = 0.25}, \code{window_size = 200} is 50 m.
 \dontrun{
 # each date on the previous one
 align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned")
+# one mosaic on a lidar surface model, written under another name in another folder
+align_mosaics("E:/mosa/20261015_CocoaForFlux_ORTHO.tif", "E:/mosa/aligned/20261015_CocoaForFlux_ORTHO_aligned.tif",
+              reference = "D:/lidar/dsm.tif")
 # same, one global shift per mosaic (no warping)
 align_mosaics("D:/bouamir/2_mosaics/orthomosaics", "D:/bouamir/3_aligned_global", method = "global")
 # all the dates on a lidar canopy model
