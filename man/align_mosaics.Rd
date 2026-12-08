@@ -47,6 +47,8 @@ AROSICS parameters: \code{grid_res} (local only; 200: distance between tie point
 \code{window_size} (matching window, in pixels of the reference: 200 per tie point for \code{"local"}, 512 for the single
 window of \code{"global"}), \code{window_pos} (global only: \code{c(x, y)} centre of the matching window, in map units of the
 reference; default the centre of the overlap), \code{max_shift} (60 pixels), \code{max_iter} (100),
+\code{vector_map} (local only; TRUE: a JPEG map of the shifts measured, one arrow per valid tie point over the
+mosaic, \verb{out_dir/tie_points/<mosaic>_vector_map.jpeg}; the zones without arrow have no valid tie point),
 \code{min_reliability} (reliability estimated by AROSICS, in \%; local: 60, each tie point below it is rejected;
 lower it, e.g. to 30, when most tie points are rejected for reliability (AROSICS then says so in the log), at
 the risk of keeping more false matches; global: 50, the mosaic fails below it), \code{max_memory_gb} (memory AROSICS may
@@ -109,7 +111,8 @@ matches the grey level of the mosaic with this band: with a lidar surface model,
 
 Like \code{\link[=generate_mosaics]{generate_mosaics()}}, it can be stopped and run again: \code{out_dir/align_journal.csv} records each mosaic as soon
 as it is aligned (reference, number of tie points, median shift), and the failed mosaics are retried. The tie
-points of each mosaic are saved in \verb{out_dir/tie_points/} and the grey references in \verb{out_dir/_references/}.
+points of each mosaic measured are saved in \verb{out_dir/tie_points/} (CSV, and with the local method a JPEG map of
+the shifts, \verb{<mosaic>_vector_map.jpeg}) and the 0.5 m references in \verb{out_dir/_references/}.
 
 The mosaics of \code{mosaics_dir} and the reference are only read, never modified: \code{out_dir} must be another folder
 (not \code{mosaics_dir}, nor a folder inside it). A reference in another coordinate system than the mosaics (e.g. a

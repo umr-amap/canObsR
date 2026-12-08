@@ -143,7 +143,10 @@ consistent); `plan = "..."` gives the plan when it is elsewhere.
 ## When the alignment is poor in a part of the site
 
 With `method = "local"`, a zone without valid tie points gets the shifts of the nearest valid points, interpolated
-or extrapolated: it can end up worse than before the alignment. To find out, open the tie points of the mosaic
+or extrapolated: it can end up worse than before the alignment. To find out, look at the **map of the shifts**
+written for each mosaic measured, `out_dir/tie_points/<mosaic>_vector_map.jpeg`: one arrow per valid tie point over
+the mosaic (length: the shift multiplied by 15; colour: the shift in metres); a zone without arrows has no valid tie
+point. For more detail, open the tie points of the mosaic
 (`out_dir/tie_points/*.csv`, coordinates `X_MAP`, `Y_MAP`) in QGIS over the mosaic: the valid points have
 `OUTLIER = False` and `ABS_SHIFT` other than -9999; look at their density and at `RELIABILITY` in the zone. Then:
 
@@ -192,8 +195,9 @@ journal: `done`, `no elevation model` or `failed`.
 
 The mosaics of `mosaics_dir` are only read: `out_dir` must be another folder (`align_mosaics()` refuses
 `mosaics_dir` itself or a folder inside it). In `out_dir`: the aligned mosaics, `align_journal.csv`, `tie_points/` (the
-tie points of each measure: position, shift, reliability), `transforms/` (the shifts measured, applied to the other
-mosaics of the chunk), `_references/` (the grey 0.5 m references, kept to save time when running again) and `dem/`
+tie points of each measure: position, shift, reliability, and the map of the shifts `<mosaic>_vector_map.jpeg`),
+`transforms/` (the shifts measured, applied to the other mosaics of the chunk), `_references/` (the 0.5 m
+references, kept to save time when running again) and `dem/`
 (with `dem = TRUE`).
 
 ```{r}

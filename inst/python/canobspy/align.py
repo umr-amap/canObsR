@@ -191,7 +191,7 @@ def _geotransform(path):
 
 
 def coregister(ref, target, out, grid_res=200, window_size=200, max_shift=60, max_iter=100, n_cores=None,
-               min_points=10, resampling='cubic', points_csv=None, min_reliability=60):
+               min_points=10, resampling='cubic', points_csv=None, min_reliability=60, vector_map=None):
     """
     Aligns `target` (RGB mosaic) on `ref` (grey reference from grey_reference()) with AROSICS COREG_LOCAL, writes
     the aligned mosaic `out` (same resolution as the target) and returns (statistics, transformation). The
@@ -225,6 +225,9 @@ def coregister(ref, target, out, grid_res=200, window_size=200, max_shift=60, ma
     n = int(len(ok))
     if points_csv:
         tab.to_csv(points_csv, index=False)
+    if vector_map:                 # map of the shifts of the valid tie points over the mosaic (also when it fails)
+        save_vector_map(crl, vector_map, f'{os.path.basename(target)}: {n} valid tie points of {len(tab)}\n'
+                                         f'arrows: shift x 15; colour: shift (m); no arrow: no valid tie point')
     if n < min_points:
         raise RuntimeError(f'only {n} valid tie points of {len(tab)} candidates (minimum {min_points}): mosaic too '
                            f'different from the reference (clouds, other season, little overlap?)')
@@ -266,6 +269,25 @@ def _shift_copy(target, out, dx, dy):
     ds.SetGeoTransform(gt)
     ds = None
     os.replace(tmp, out)
+
+
+def save_vector_map(crl, path, title='', dpi=300, vector_scale=15):
+    """
+    JPEG map of the tie points of a local co-registration (AROSICS view_CoRegPoints): an arrow per valid tie point
+    (direction and length of the shift, lengths multiplied by vector_scale) over the mosaic; the zones without arrow
+    have no valid tie point (their shift is interpolated, or extrapolated, from the others). Never fails.
+    """
+    try:
+        import matplotlib
+        matplotlib.use('Agg')
+        from matplotlib import pyplot as plt
+        t0 = time.time()
+        crl.view_CoRegPoints(shapes2plot='vectors', backgroundIm='tgt', vector_scale=vector_scale, title=title,
+                             savefigPath=path, savefigDPI=dpi, showFig=False)
+        plt.close('all')
+        log(f'    map of the shifts: {path} ({time.time() - t0:.0f} s)')
+    except Exception as e:  # noqa: BLE001 - the alignment is kept
+        log(f'    (map of the shifts not made: {type(e).__name__}: {e})')
 
 
 def coregister_global(ref, target, out, window_size=512, window_pos=None, max_shift=60, max_iter=100, n_cores=None,
@@ -385,7 +407,8 @@ def align_series(mosaics_dir, out_dir, mode='fixed', reference=None, ref_resolut
                  min_ref_coverage=0.9, grid_res=200, window_size=200, max_shift=60, max_iter=100, n_cores=None,
                  min_points=10, resampling='cubic', overwrite=False, on_error='continue', epochs=None,
                  plan=None, share_by_chunk=True, max_candidates=3, max_memory_gb='auto', method='local',
-                 window_pos=None, min_reliability=None, dem_dir=None, provenance=None, out_file=None):
+                 window_pos=None, min_reliability=None, dem_dir=None, provenance=None, out_file=None,
+                 vector_map=True):
     """
     Aligns all the dated mosaics of mosaics_dir; results in out_dir (same file names), with align_journal.csv,
     the tie points (tie_points/), the transformations (transforms/) and the grey references (_references/).
@@ -617,7 +640,9 @@ def align_series(mosaics_dir, out_dir, mode='fixed', reference=None, ref_resolut
                                                       max_shift=max_shift, max_iter=max_iter, n_cores=n_cores,
                                                       min_points=min_points, resampling=resampling,
                                                       points_csv=os.path.join(d_pts, m[1] + '.csv'),
-                                                      min_reliability=min_reliability)
+                                                      min_reliability=min_reliability,
+                                                      vector_map=os.path.join(d_pts, m[1] + '_vector_map.jpeg')
+                                                      if vector_map else None)
                 except KeyboardInterrupt:
                     raise
                 except Exception as ex:  # noqa: BLE001 - next candidate, then recorded in the journal

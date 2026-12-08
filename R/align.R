@@ -2,7 +2,7 @@
                        max_shift = 60L, max_iter = 100L, max_memory_gb = "auto", min_points = 10L, resampling = "cubic",
                        overwrite = FALSE, on_error = "continue", epochs = NULL,
                        plan = NULL, share_by_chunk = TRUE, max_candidates = 3L, window_pos = NULL,
-                       min_reliability = NULL)
+                       min_reliability = NULL, vector_map = TRUE)
 
 #' Co-register a series of orthomosaics
 #'
@@ -45,7 +45,8 @@
 #'
 #' Like [generate_mosaics()], it can be stopped and run again: `out_dir/align_journal.csv` records each mosaic as soon
 #' as it is aligned (reference, number of tie points, median shift), and the failed mosaics are retried. The tie
-#' points of each mosaic are saved in `out_dir/tie_points/` and the grey references in `out_dir/_references/`.
+#' points of each mosaic measured are saved in `out_dir/tie_points/` (CSV, and with the local method a JPEG map of
+#' the shifts, `<mosaic>_vector_map.jpeg`) and the 0.5 m references in `out_dir/_references/`.
 #'
 #' The mosaics of `mosaics_dir` and the reference are only read, never modified: `out_dir` must be another folder
 #' (not `mosaics_dir`, nor a folder inside it). A reference in another coordinate system than the mosaics (e.g. a
@@ -81,6 +82,8 @@
 #'   `window_size` (matching window, in pixels of the reference: 200 per tie point for `"local"`, 512 for the single
 #'   window of `"global"`), `window_pos` (global only: `c(x, y)` centre of the matching window, in map units of the
 #'   reference; default the centre of the overlap), `max_shift` (60 pixels), `max_iter` (100),
+#'   `vector_map` (local only; TRUE: a JPEG map of the shifts measured, one arrow per valid tie point over the
+#'   mosaic, `out_dir/tie_points/<mosaic>_vector_map.jpeg`; the zones without arrow have no valid tie point),
 #'   `min_reliability` (reliability estimated by AROSICS, in %; local: 60, each tie point below it is rejected;
 #'   lower it, e.g. to 30, when most tie points are rejected for reliability (AROSICS then says so in the log), at
 #'   the risk of keeping more false matches; global: 50, the mosaic fails below it), `max_memory_gb` (memory AROSICS may
@@ -150,7 +153,7 @@ align_mosaics <- function(mosaics_dir, out_dir, mode = c("fixed", "previous", "n
                          paste(names(.align_options), collapse = ", "), " (see ?align_mosaics).", call. = FALSE)
    if (method == "global") {
       if (!"window_size" %in% names(dots)) dots$window_size <- 512L       # one window for the whole mosaic
-      ignored <- intersect(names(dots), c("grid_res", "min_points"))
+      ignored <- intersect(names(dots), c("grid_res", "min_points", "vector_map"))
       if (length(ignored)) warning(paste(ignored, collapse = ", "), ": only used by method = \"local\"", call. = FALSE)
    } else {
       ignored <- intersect(names(dots), "window_pos")
