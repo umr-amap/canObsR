@@ -68,7 +68,7 @@ coordinates (r = R / (R + G + B), etc.).\tabular{lll}{
    \code{ExR} \tab 1.4r - g (chromatic coordinates) \tab Meyer et al. 1998 \cr
    \code{ExGR} \tab ExG - ExR \tab Meyer & Neto 2008 \cr
    \code{GLI} \tab (2G - R - B) / (2G + R + B) \tab Louhaichi et al. 2001 \cr
-   \code{VARI} \tab (G - R) / (G + R - B), bounded to \link{-1, 1} \tab Gitelson et al. 2002 \cr
+   \code{VARI} \tab (G - R) / (G + R - B), bounded to -1..1 \tab Gitelson et al. 2002 \cr
    \code{NGRDI} \tab (G - R) / (G + R) \tab Tucker 1979 \cr
    \code{NDYI} \tab (G - B) / (G + B) \tab Sulik & Long 2016 \cr
    \code{MGRVI} \tab (G^2 - R^2) / (G^2 + R^2) \tab Bendig et al. 2015 \cr

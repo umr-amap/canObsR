@@ -816,7 +816,7 @@ generate_mosaics <- function(plan, out_dir = NULL, engine = c("odm", "metashape"
    if (!is.null(r$sfm)) {
       parts <- vapply(r$sfm$parts, function(p) as.numeric(p$images), 0)
       say("SfM block: ", r$sfm$minutes, " min, ", n_ali, " / ", n_img, " images aligned (", round(100 * n_ali / n_img), " %)",
-          if (length(parts) > 1) paste0("; in ", length(parts), " parts (", paste(head(parts, 4), collapse = ", "),
+          if (length(parts) > 1) paste0("; in ", length(parts), " parts (", paste(utils::head(parts, 4), collapse = ", "),
                                          if (length(parts) > 4) ", ...", " images): placed relative to each other by GPS"))
    }
    if (!is.null(r$colour))

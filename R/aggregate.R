@@ -54,7 +54,7 @@ rgb_indices <- function() {
 #' | `ExR` | 1.4r - g (chromatic coordinates) | Meyer et al. 1998 |
 #' | `ExGR` | ExG - ExR | Meyer & Neto 2008 |
 #' | `GLI` | (2G - R - B) / (2G + R + B) | Louhaichi et al. 2001 |
-#' | `VARI` | (G - R) / (G + R - B), bounded to [-1, 1] | Gitelson et al. 2002 |
+#' | `VARI` | (G - R) / (G + R - B), bounded to -1..1 | Gitelson et al. 2002 |
 #' | `NGRDI` | (G - R) / (G + R) | Tucker 1979 |
 #' | `NDYI` | (G - B) / (G + B) | Sulik & Long 2016 |
 #' | `MGRVI` | (G^2 - R^2) / (G^2 + R^2) | Bendig et al. 2015 |
