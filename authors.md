@@ -2,21 +2,25 @@
 
 ## Authors
 
-- **Hugo Leblanc**. Maintainer.
+- **Hugo Leblanc**. Author, maintainer.
+
+- **Hadrien Tulet**. Author.
+
+- **Pierre Ploton**. Author.
 
 ## Citation
 
 Source:
-[`DESCRIPTION`](https://github.com/umr-amap/canObsR/blob/master/DESCRIPTION)
+[`inst/CITATION`](https://github.com/umr-amap/canobsR/blob/master/inst/CITATION)
 
-Leblanc H, Tulet H, Ploton P (2026). *canObsR: Process repetead UAV
-survey*. R package version 0.0.0.9000,
-<https://umr-amap.github.io/canObsR/>.
+Leblanc H., Tulet H., Ploton P. (2026). canobsR: multi-temporal
+orthomosaics of long series of drone flights. R package version 1.0.0.
+https://github.com/umr-amap/canobsR
 
     @Manual{,
-      title = {canObsR: Process repetead UAV survey},
+      title = {canobsR: multi-temporal orthomosaics of long series of drone flights},
       author = {Hugo Leblanc and Hadrien Tulet and Pierre Ploton},
       year = {2026},
-      note = {R package version 0.0.0.9000},
-      url = {https://umr-amap.github.io/canObsR/},
+      note = {R package version 1.0.0},
+      url = {https://github.com/umr-amap/canobsR},
     }

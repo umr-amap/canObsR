@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>Installation-guide • canObsR</title>
+<title>Installation • canobsR</title>
 <!-- favicons --><link rel="icon" type="image/png" sizes="96x96" href="../favicon-96x96.png">
 <link rel="icon" type="”image/svg+xml”" href="../favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
@@ -14,21 +14,18 @@
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Installation-guide">
+<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet">
+<meta property="og:title" content="Installation">
 </head>
-<body>pkgdown/custom.css
-
-  
-
-  
+<body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
-    pkgdown/home.html
+
 
     <nav class="navbar navbar-expand-lg fixed-top " aria-label="Site navigation"><div class="container">
 
-    <a class="navbar-brand me-2" href="../index.html">canObsR</a>
+    <a class="navbar-brand me-2" href="../index.html">canobsR</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.0.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -37,14 +34,24 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
-<li class="active nav-item"><a class="nav-link" href="../articles/index.html">Articles</a></li>
+<li class="active nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
+<li><a class="dropdown-item" href="../articles/Installation-guide.html">Installation</a></li>
+    <li><a class="dropdown-item" href="../articles/Generate-orthomosaics.html">Orthomosaics of a long series of flights</a></li>
+    <li><a class="dropdown-item" href="../articles/Align-orthomosaics.html">Co-registration of a series of orthomosaics</a></li>
+    <li><a class="dropdown-item" href="../articles/Aggregate-mosaics.html">Lighter mosaics and spectral indices</a></li>
+    <li><a class="dropdown-item" href="../articles/canobspy-python.html">canobspy: the Python package</a></li>
+    <li><a class="dropdown-item" href="../articles/Known-issues.html">Known issues</a></li>
+  </ul>
+</li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
       </ul>
 <ul class="navbar-nav">
 <li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
-<li class="nav-item"><a class="external-link nav-link" href="https://github.com/umr-amap/canObsR/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item"><a class="external-link nav-link" href="https://github.com/umr-amap/canobsR/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
   <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
@@ -65,207 +72,487 @@
 
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
-      <img src="../logo.png" class="logo" alt=""><h1>Installation-guide</h1>
+      <img src="../logo.png" class="logo" alt=""><h1>Installation</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/umr-amap/canObsR/blob/master/vignettes/Installation-guide.Rmd" class="external-link"><code>vignettes/Installation-guide.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/umr-amap/canobsR/blob/master/vignettes/Installation-guide.Rmd" class="external-link"><code>vignettes/Installation-guide.Rmd</code></a></small>
       <div class="d-none name"><code>Installation-guide.Rmd</code></div>
     </div>
 
     
     
-<div style="padding:10px; background-color:#b5d0f5; border-left:5px solid #4682b4; font-size: 1.1em;">
-<p>📺 Video tutorial available here :<br><a href="https://www.youtube.com/@canObsR" target="_blank" class="external-link">https://www.youtube.com/<span class="citation">@canObsR</span></a></p>
-</div>
-<hr>
+<p>canobsR is installed in a few commands typed in R (RStudio or not):
+one installs the R package, <code><a href="../reference/canobs_setup.html">canobs_setup()</a></code> installs
+everything canobsR needs outside R, and
+<code><a href="../reference/canobs_install_odm.html">canobs_install_odm()</a></code> installs the photogrammetry engine.
+This page explains them, what they print, and what to do if something
+goes wrong.</p>
+<p><strong>Windows or Linux: what differs.</strong> Everything is done
+in R, in RStudio, the same way on both systems, and the functions of
+canobsR are the same. Only two steps differ on Linux, because they
+install system software and need the administrator password
+(<code>sudo</code>), which is typed in a <strong>terminal</strong>, not
+in the R console:</p>
+<table class="table">
+<colgroup>
+<col width="33%">
+<col width="33%">
+<col width="33%">
+</colgroup>
+<thead><tr class="header">
+<th></th>
+<th>Windows</th>
+<th>Linux (Ubuntu 24.04 / Linux Mint 22…)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>R and RStudio</td>
+<td>installers</td>
+<td>packages of the distribution, or of CRAN</td>
+</tr>
+<tr class="even">
+<td>system libraries for the R packages sf and terra</td>
+<td>none (compiled packages)</td>
+<td>once, in a terminal: see 1.</td>
+</tr>
+<tr class="odd">
+<td>
+<code><a href="../reference/canobs_setup.html">canobs_setup()</a></code> (Python environment)</td>
+<td>in R, no administrator rights</td>
+<td>same</td>
+</tr>
+<tr class="even">
+<td>
+<code><a href="../reference/canobs_install_odm.html">canobs_install_odm()</a></code> (ODM)</td>
+<td>in R: installer, a few minutes, no administrator rights</td>
+<td>in R; ODM is compiled (1-2 h) and asks the administrator password in
+a terminal: in RStudio, it opens its <strong>Terminal tab</strong> by
+itself</td>
+</tr>
+<tr class="odd">
+<td>NVIDIA GPU</td>
+<td>driver only</td>
+<td>driver and CUDA toolkit, before ODM: see <a href="Known-issues.html#odm-on-linux">Known issues</a>
+</td>
+</tr>
+<tr class="even">
+<td>processing (<code><a href="../reference/check_flights.html">check_flights()</a></code> …
+<code><a href="../reference/aggregate_mosaics.html">aggregate_mosaics()</a></code>)</td>
+<td>in R</td>
+<td>same</td>
+</tr>
+</tbody>
+</table>
+<p>RStudio has a terminal next to its console (tab <em>Terminal</em>, or
+<em>Tools &gt; Terminal &gt; New Terminal</em>): no need to leave
+RStudio. Commands for the terminal are shown here in blocks without R
+code (<code>sudo apt ...</code>); the prompt of a terminal ends with
+<code>$</code>, that of R with <code>&gt;</code>: R commands typed in a
+terminal, or terminal commands typed in R, give errors.</p>
 <div class="section level2">
-<h2 id="why-the-installation-process-is-a-bit-more-complex">Why the installation process is a bit more complex ?<a class="anchor" aria-label="anchor" href="#why-the-installation-process-is-a-bit-more-complex"></a>
+<h2 id="what-is-installed-and-why">What is installed, and why<a class="anchor" aria-label="anchor" href="#what-is-installed-and-why"></a>
 </h2>
-<p>The installation of canObsR involves several steps that go beyond a
-typical R package because the package acts as a bridge between different
-tools used for processing imagery.</p>
-<p><strong>Python integration</strong>: Some key processing steps rely
-on specialized Python libraries. To make this work seamlessly from R, we
-use the reticulate package, which requires setting up a Python
-environment via Miniconda. This allows us to run Python scripts directly
-from R functions.</p>
-<p><strong>Environment setup</strong>: We provide a .yml file to create
-a dedicated Python environment with all the required dependencies. This
-ensures that the Python code used in the package runs reliably,
-regardless of the user’s system.</p>
-<p><strong>Metashape integration</strong>: Some image processing steps
-rely on Agisoft Metashape, a commercial software. To use these features,
-Metashape must be installed, and a valid license key must be
-activated.</p>
-<p>Although the setup may seem complex at first, it ensures that once
-installed, all components work together smoothly.</p>
-<div class="figure" style="text-align: center">
-<img src="img/install_process.jpg" class="r-plt" alt="Fig 1 : Installation proccess" width="100%"><p class="caption">
-Fig 1 : Installation proccess
-</p>
-</div>
+<p>canobsR is a thin R package. The processing itself (Time-SIFT, colour
+calibration, co-registration) is done by <strong>canobspy</strong>, a
+Python package shipped inside canobsR, with two Python libraries that
+have no R equivalent: <strong>GDAL</strong> (Python bindings) and
+<strong>AROSICS</strong> (co-registration of images). Python runs in a
+dedicated <strong>conda environment</strong>, called
+<code>canobs</code>, and always in a separate process: it never
+interferes with the GDAL of the R packages <code>terra</code> and
+<code>sf</code>, nor with other Python installations of your
+computer.</p>
+<table class="table">
+<colgroup>
+<col width="33%">
+<col width="33%">
+<col width="33%">
+</colgroup>
+<thead><tr class="header">
+<th>Component</th>
+<th>Needed for</th>
+<th>Installed by</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>R package canobsR</td>
+<td>everything</td>
+<td><code>remotes::install_github()</code></td>
+</tr>
+<tr class="even">
+<td>conda (Miniforge if you have none)</td>
+<td>the Python environment</td>
+<td><code><a href="../reference/canobs_setup.html">canobs_setup()</a></code></td>
+</tr>
+<tr class="odd">
+<td>environment <code>canobs</code>: Python 3.12, GDAL, AROSICS,
+canobspy</td>
+<td>everything</td>
+<td><code><a href="../reference/canobs_setup.html">canobs_setup()</a></code></td>
+</tr>
+<tr class="even">
+<td>
+<a href="https://opendronemap.org" class="external-link">OpenDroneMap</a> (ODM)</td>
+<td>
+<code>generate_mosaics(engine = "odm")</code>, the default</td>
+<td>
+<code><a href="../reference/canobs_install_odm.html">canobs_install_odm()</a></code> (Windows: installer, a few
+minutes; Linux: compiled, 1-2 h); an ODM already installed is detected
+by <code><a href="../reference/canobs_setup.html">canobs_setup()</a></code>
+</td>
+</tr>
+<tr class="odd">
+<td>Agisoft Metashape Professional (2.x licence)</td>
+<td><code>generate_mosaics(engine = "metashape")</code></td>
+<td>you (application), <code><a href="../reference/canobs_install_metashape.html">canobs_install_metashape()</a></code> (Python
+module), optional</td>
+</tr>
+<tr class="even">
+<td>NVIDIA GPU</td>
+<td>ODM 3 to 4 times faster</td>
+<td>optional</td>
+</tr>
+</tbody>
+</table>
+<p>Disk space: about 3 GB for the conda environment (plus ~0.5 GB for
+Miniforge if it is installed), 6 GB for ODM.</p>
 </div>
 <div class="section level2">
-<h2 id="install-r-rtools-et-rstudio">📥 Install R, Rtools et RStudio<a class="anchor" aria-label="anchor" href="#install-r-rtools-et-rstudio"></a>
+<h2 id="install-r-and-rstudio">1. Install R (and RStudio)<a class="anchor" aria-label="anchor" href="#install-r-and-rstudio"></a>
 </h2>
-<div class="section level4">
-<h4 id="r-download-and-install-the-last-version-of-r-on-the-cran-r">🔹 R : Download and install the last version of R on the <a href="https://cran.r-project.org/" class="external-link">CRAN R</a><a class="anchor" aria-label="anchor" href="#r-download-and-install-the-last-version-of-r-on-the-cran-r"></a>
-</h4>
-</div>
-<div class="section level4">
-<h4 id="rtools-download-and-install-cran-rtools">🔹 Rtools : Download and install <a href="https://cran.r-project.org/bin/windows/Rtools/" class="external-link">CRAN
-Rtools</a><a class="anchor" aria-label="anchor" href="#rtools-download-and-install-cran-rtools"></a>
-</h4>
-</div>
-<div class="section level4">
-<h4 id="rstudio-download-and-install-rstudio-desktop">🔹 RStudio : Download and install <a href="https://posit.co/download/rstudio-desktop/" class="external-link">RStudio
-Desktop</a><a class="anchor" aria-label="anchor" href="#rstudio-download-and-install-rstudio-desktop"></a>
-</h4>
-<hr>
-</div>
-</div>
-<div class="section level2">
-<h2 id="install-devtools-and-reticulate">📦 Install devtools and reticulate<a class="anchor" aria-label="anchor" href="#install-devtools-and-reticulate"></a>
-</h2>
-<p><em>In RStudio console</em></p>
-<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"devtools"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"reticulate"</span><span class="op">)</span></span></code></pre></div>
-<hr>
-</div>
-<div class="section level2">
-<h2 id="install-canobsr">📦 Install canObsR<a class="anchor" aria-label="anchor" href="#install-canobsr"></a>
-</h2>
-<p><em>In RStudio console</em></p>
+<p>R 4.0 or later (<a href="https://cran.r-project.org/" class="external-link">CRAN</a>);
+RStudio is recommended but not required. Rtools is <strong>not</strong>
+needed on Windows: canobsR contains no code to compile.</p>
+<p><strong>Linux</strong>: R packages are compiled on the computer, and
+some (sf, terra, used by canobsR) need system libraries. Once, in a
+terminal (Ubuntu, Linux Mint; the administrator password is asked):</p>
+<pre><code>sudo apt-get install -y r-base r-base-dev build-essential libcurl4-openssl-dev libssl-dev libxml2-dev \
+   libfontconfig1-dev libgdal-dev libgeos-dev libproj-dev libudunits2-dev libsqlite3-dev</code></pre>
+<p>(<code>r-base r-base-dev</code> can be left out if R is already
+installed.) To install the R packages faster (compiled by Posit for
+Ubuntu instead of compiled on the computer), before step 2, in R:</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://devtools.r-lib.org/" class="external-link">devtools</a></span><span class="op">)</span></span>
-<span><span class="fu">install_github</span><span class="op">(</span><span class="st">"https://github.com/umr-amap/canObsR.git"</span><span class="op">)</span></span></code></pre></div>
-<hr>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">options</a></span><span class="op">(</span>repos <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>CRAN <span class="op">=</span> <span class="st">"https://packagemanager.posit.co/cran/__linux__/noble/latest"</span><span class="op">)</span><span class="op">)</span>   <span class="co"># Ubuntu 24.04, Mint 22</span></span></code></pre></div>
 </div>
 <div class="section level2">
-<h2 id="install-miniconda">⚙️ Install Miniconda<a class="anchor" aria-label="anchor" href="#install-miniconda"></a>
+<h2 id="install-the-r-package">2. Install the R package<a class="anchor" aria-label="anchor" href="#install-the-r-package"></a>
 </h2>
-<p><em>In RStudio console</em></p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://rstudio.github.io/reticulate/" class="external-link">reticulate</a></span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rstudio.github.io/reticulate/reference/install_miniconda.html" class="external-link">install_miniconda</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
-<hr>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"remotes"</span><span class="op">)</span></span>
+<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_github</span><span class="op">(</span><span class="st">"umr-amap/canobsR"</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
-<h2 id="create-and-configurate-the-conda-environment">🏗 Create and configurate the conda environment<a class="anchor" aria-label="anchor" href="#create-and-configurate-the-conda-environment"></a>
+<h2 id="install-the-python-environment-canobs_setup">3. Install the Python environment: <code>canobs_setup()</code><a class="anchor" aria-label="anchor" href="#install-the-python-environment-canobs_setup"></a>
 </h2>
-<p><em>In RStudio console</em></p>
+<p>In a <strong>new R session</strong> (RStudio: <em>Session &gt;
+Restart R</em>):</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://umr-amap.github.io/canObsR/">canObsR</a></span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">YAML_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"PYTHON/environment.yaml"</span>, package <span class="op">=</span> <span class="st">"canObsR"</span><span class="op">)</span></span>
-<span><span class="va">envname</span> <span class="op">&lt;-</span> <span class="st">"canObsR-env"</span></span>
-<span><span class="co"># detect_conda() Automatically detecting your conda (for windows only)</span></span>
-<span><span class="va">conda_exe</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/detect_conda.html">detect_conda</a></span><span class="op">(</span>auto_select <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span> </span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/system2.html" class="external-link">system2</a></span><span class="op">(</span><span class="va">conda_exe</span>, args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"env"</span>, <span class="st">"create"</span>, <span class="st">"-n"</span>, <span class="va">envname</span>, <span class="st">"--file"</span>, <span class="fu"><a href="https://rdrr.io/r/base/shQuote.html" class="external-link">shQuote</a></span><span class="op">(</span><span class="va">YAML_file</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<hr>
-</div>
-<div class="section level2">
-<h2 id="install-de-metashape">⚙️ Install de Metashape<a class="anchor" aria-label="anchor" href="#install-de-metashape"></a>
-</h2>
-<p>The environment you just created contains already all necessary
-dependences but the Metashape python API, which is required to align
-photos using TimeSIFT.</p>
-<p>🔻 Download the .whl file here : <a href="https://www.agisoft.com/downloads/installer/" class="external-link uri">https://www.agisoft.com/downloads/installer/</a></p>
-<p>Go to the “Python 3 module” section and click on the link
-corresponding to your operating system. This should download a file
-named “Metashape[…].whl”. Then, copy the path to the downloaded .whl
-file below<br><br><em>In RStudio console</em></p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">whl_file</span> <span class="op">&lt;-</span> <span class="st">".../Metashape-2.2.1-cp37.cp38.cp39.cp310.cp311-none-win_amd64.whl"</span></span>
-<span></span>
-<span><span class="fu"><a href="https://rstudio.github.io/reticulate/reference/use_python.html" class="external-link">use_condaenv</a></span><span class="op">(</span><span class="va">envname</span>, required <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
-<span></span>
-<span><span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/files.html" class="external-link">file.exists</a></span><span class="op">(</span><span class="va">whl_file</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/message.html" class="external-link">message</a></span><span class="op">(</span><span class="st">"Installation of Metashape from the .whl file…"</span><span class="op">)</span></span>
-<span>  <span class="fu"><a href="https://rstudio.github.io/reticulate/reference/py_install.html" class="external-link">py_install</a></span><span class="op">(</span></span>
-<span>    packages <span class="op">=</span> <span class="va">whl_file</span>,</span>
-<span>    pip <span class="op">=</span> <span class="cn">TRUE</span></span>
-<span>  <span class="op">)</span></span>
-<span><span class="op">}</span> <span class="kw">else</span> <span class="op">{</span></span>
-<span>  <span class="kw"><a href="https://rdrr.io/r/base/warning.html" class="external-link">warning</a></span><span class="op">(</span><span class="st">"❌️ File .whl not found : "</span>, <span class="va">whl_file</span><span class="op">)</span></span>
-<span><span class="op">}</span></span>
-<span></span>
-<span><span class="fu"><a href="https://rstudio.github.io/reticulate/reference/py_module_available.html" class="external-link">py_module_available</a></span><span class="op">(</span><span class="st">"Metashape"</span><span class="op">)</span> <span class="co"># Should be TRUE</span></span></code></pre></div>
-<hr>
-</div>
-<div class="section level2">
-<h2 id="metashape-license-activation">🔑 Metashape license activation<a class="anchor" aria-label="anchor" href="#metashape-license-activation"></a>
-</h2>
-<p>Your python environment should be ready for use now. However, Agisoft
-Metashape requires a paid license in order to access all its features.
-It is not necessary to have the Metashape application installed on your
-device in order for the python API to work, but whether or not the
-application is installed and/or activated, the API still needs to be
-activated using a license key (it can be the same used for the
-application if it is already installed).</p>
-<p>To activate the key, follow these steps :</p>
+<code class="sourceCode R"><span><span class="fu">canobsR</span><span class="fu">::</span><span class="fu"><a href="../reference/canobs_setup.html">canobs_setup</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<p>The first run takes <strong>5 to 15 minutes</strong>, mostly to
+download the Python packages (~0.5 GB, once). They are installed from a
+list of exact versions tested for each system (Windows, macOS Intel and
+Apple Silicon, Linux): conda has nothing to resolve, and everybody gets
+the same environment. It goes through six steps, and reports each check
+as <code>[OK]</code>, <code>[--]</code> (optional component not found)
+or <code>[!!]</code> (problem, followed by what to do), and ends with a
+summary of what is still to do:</p>
+<pre><code>    canobsR 1.0.0 - installation of the Python environment
+    log: C:/Users/me/AppData/Roaming/R/config/R/canobsR/setup_20261125_101500.log
+
+==&gt; 1/6 conda
+[--] no conda found on this computer
+Install Miniforge (conda of conda-forge, ~400 MB on disk) in C:/Users/me/AppData/Local/canobs/miniforge3? (Yes/no/cancel)
+[OK] conda 25.9.1: C:/Users/me/AppData/Local/canobs/miniforge3/Scripts/conda.exe
+
+==&gt; 2/6 Python environment 'canobs' (Python, GDAL, AROSICS; conda-forge packages only)
+     creation from the list of packages tested for win-64 (python 3.12.16, gdal 3.13.3, arosics 1.14.0, numpy 2.5.5; 173 packages)
+     download and installation: 3 to 15 min depending on the connection (~0.5 GB, once)...
+      Downloading and Extracting Packages: ...working... done
+      Preparing transaction: ...working... done
+      Verifying transaction: ...working... done
+      Executing transaction: ...working... done
+[OK] environment created
+
+==&gt; 3/6 canobspy (Python part of canobsR)
+[OK] used directly from the R package (always the same version as canobsR): C:/Users/me/AppData/Local/R/win-library/4.5/canobsR/python
+
+==&gt; 4/6 checks
+[OK] python 3.12.16
+[OK] canobspy 1.0.0
+[OK] numpy 2.5.5
+[OK] gdal 3.13.3
+[OK] arosics 1.14.0
+     AROSICS test: co-registration of two synthetic images with a known shift...
+[OK] AROSICS: image shifted by (3, -2) px, correction found (-3, 2) px, 16 local tie points, 0.9 s
+
+==&gt; 5/6 photogrammetry engines (optional)
+ODM (default photogrammetry engine of canobsR) is not installed. Install ODM 3.6.2 in C:/ODM now (download of 245 MB, 5-10 min)? (Yes/no/cancel) yes
+     download of https://github.com/OpenDroneMap/ODM/releases/download/v3.6.2/ODM_Setup_3.6.2.exe (245 MB)...
+     installation of ODM 3.6.2 in C:/ODM (5-10 min). ...
+[OK] ODM installed in C:/ODM
+[OK] ODM 3.6.2: C:/ODM/run.bat
+[OK] NVIDIA GPU: ODM's dummy nvcuda.dll renamed, dense matching will use the GPU
+[--] Metashape module not installed: only needed by generate_mosaics(engine = "metashape") (canobsR::canobs_install_metashape())
+
+==&gt; 6/6 configuration
+[OK] saved in C:/Users/me/AppData/Roaming/R/config/R/canobsR/config.rds
+
+----------------------------------------------------------------------------------------------------
+ canobsR: Python environment ready in 16.2 min.
+ Still to do:
+   1. optional, only for engine = "metashape":   canobsR::canobs_install_metashape()
+ Diagnosis at any time: canobsR::canobs_sitrep()     Log: C:/Users/me/AppData/Roaming/R/config/R/canobsR/setup_...log
+----------------------------------------------------------------------------------------------------</code></pre>
+<p>What <code><a href="../reference/canobs_setup.html">canobs_setup()</a></code> does, and does not do:</p>
 <ul>
-<li>Open an anaconda command prompt</li>
-<li>Activate the environnement “canObsR-env”, and start python</li>
-<li>Activate the licence (replace “AAAA-BBBB-CCCC-DDDD” with your
-license key):<br><br>
-</li>
+<li>
+<strong>conda</strong>: it uses the conda already installed on the
+computer (Anaconda, Miniconda, Miniforge), or installs <a href="https://conda-forge.org/download/" class="external-link">Miniforge</a> in your user
+folder after asking. <code>canobs_setup(conda = "miniforge")</code>
+always uses a Miniforge of its own, whatever else is installed: the
+safest choice when the existing conda is old or behaves strangely.</li>
+<li>
+<strong>environment</strong>: packages come from <strong>conda-forge
+only</strong>. An existing environment of another name is never
+modified; <code>canobs</code> is created once, then only checked.</li>
+<li>
+<strong>configuration</strong>: saved in your user folder; the next
+R sessions find the environment, ODM, etc. automatically. Nothing is
+added to your <code>PATH</code>, nothing is written in
+<code>.Rprofile</code>.</li>
+<li>It can be run again at any time: what is installed is only checked.
+Run it again after installing or updating ODM by hand (it detects it and
+checks its GPU); canobspy needs nothing: it is always the copy of the
+installed canobsR.</li>
 </ul>
-<p><em>In Anaconda prompt</em></p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a><span class="ex">conda</span> activate canObs-env</span>
-<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a><span class="ex">python</span></span>
-<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a><span class="ex">import</span> Metashape</span>
-<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a><span class="ex">Metashape.license.activate</span><span class="er">(</span><span class="st">"AAAA-BBBB-CCCC-DDDD"</span><span class="kw">)</span></span>
-<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a><span class="fu">exit()</span></span></code></pre></div>
-<p>If that works, you can close the command prompt.</p>
-<hr>
 </div>
 <div class="section level2">
-<h2 id="check-the-version-of-arosics-and-gdal">🆚 Check the version of arosics and gdal<a class="anchor" aria-label="anchor" href="#check-the-version-of-arosics-and-gdal"></a>
+<h2 id="install-opendronemap-default-photogrammetry-engine">4. Install OpenDroneMap (default photogrammetry engine)<a class="anchor" aria-label="anchor" href="#install-opendronemap-default-photogrammetry-engine"></a>
 </h2>
-<p>The conda environment you just created may contain incompatible
-arosics and gdal version. You need arosics 1.12 and gdal 3.10. Run the
-following code to check the versions you have and if you have older
-versions, upgrade them.<br><br></p>
-<p><em>In RStudio console</em></p>
+<p>ODM is needed to make mosaics; <code><a href="../reference/canobs_setup.html">canobs_setup()</a></code> does not
+install it by itself (on Windows, in an interactive session, it only
+offers to). Install it with:</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu">canobsR</span><span class="fu">::</span><span class="fu"><a href="../reference/canobs_install_odm.html">canobs_install_odm</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<p>If ODM is already installed, it says so and records it.</p>
+<ul>
+<li><p><strong>Windows</strong>: it downloads the installer of the
+version of ODM used to test canobsR (3.6.2, 245 MB), installs it in
+<code>C:/ODM</code> without administrator rights (Windows may ask
+permission to install the Microsoft Visual C++ libraries: accept),
+records it in the configuration and checks the GPU. To install it by
+hand: <code>ODM_Setup_x.y.z.exe</code> from <a href="https://github.com/OpenDroneMap/ODM/releases" class="external-link uri">https://github.com/OpenDroneMap/ODM/releases</a>, then
+<code><a href="../reference/canobs_setup.html">canobs_setup()</a></code> again (or
+<code>canobs_setup(odm_path = "D:/ODM/run.bat")</code> if it is not in
+<code>C:/ODM</code>).</p></li>
+<li>
+<p><strong>Linux</strong> (Ubuntu 24.04, 21.04 or 20.04, the
+versions ODM supports, or a system built on them: Linux Mint 22 or 20,
+Pop!_OS…): ODM is compiled on the computer, in <code>~/ODM</code>:</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://dplyr.tidyverse.org" class="external-link">dplyr</a></span><span class="op">)</span></span>
-<span></span>
-<span><span class="fu">reticulate</span><span class="fu">::</span><span class="fu"><a href="https://rstudio.github.io/reticulate/reference/py_list_packages.html" class="external-link">py_list_packages</a></span><span class="op">(</span><span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span> </span>
-<span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">package</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">'arosics'</span>, <span class="st">'gdal'</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<div class="section level3">
-<h3 id="if-you-need-to-ugrade-arosics">If you need to ugrade arosics :<a class="anchor" aria-label="anchor" href="#if-you-need-to-ugrade-arosics"></a>
-</h3>
-<ul>
-<li>Open an anaconda command prompt</li>
-<li>Activate the environnement “canObsR-env”, and upgrade :
-<br><br>
+<code class="sourceCode R"><span><span class="fu">canobsR</span><span class="fu">::</span><span class="fu"><a href="../reference/canobs_install_odm.html">canobs_install_odm</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<p>It downloads the source of ODM 3.6.2 and runs its script
+<code>configure.sh</code>, which installs system libraries with
+<code>sudo</code> (your administrator password) and compiles ODM:
+<strong>1 to 2 hours</strong> (about 20 min on a recent laptop), about
+15 GB. In <strong>RStudio</strong>, the compilation starts in its
+<em>Terminal</em> tab, where the password is asked (nothing is shown
+while typing); R stays free meanwhile. When the Terminal shows
+<code>=== finished</code>, run <code><a href="../reference/canobs_install_odm.html">canobs_install_odm()</a></code> again:
+it checks and records ODM. From R started in a terminal
+(<code>R</code>), everything happens in that terminal. The dense
+matching uses the NVIDIA GPU only if the CUDA toolkit was installed
+<strong>before</strong> (see <a href="Known-issues.html#odm-on-linux">Known issues</a>); otherwise it
+runs on the processor, about 4 times slower per date. ODM already
+compiled elsewhere: <code>canobs_setup(odm_path = ".../run.sh")</code>.
+Other distributions, and macOS: ODM runs with <a href="https://docs.docker.com/get-docker/" class="external-link">docker</a>
+(<code>generate_mosaics(..., odm_runner = "docker")</code>).</p>
 </li>
 </ul>
-<p><em>In Anaconda prompt</em></p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a><span class="ex">conda</span> activate canObs-env</span>
-<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a><span class="ex">pip</span> install arosics <span class="at">--upgrade</span></span></code></pre></div>
-</div>
+<p><strong>NVIDIA GPU (Windows)</strong>: the Windows installer of ODM
+contains a dummy <code>nvcuda.dll</code> that hides the NVIDIA driver,
+so ODM silently computes on the processor (3 to 4 times slower).
+<code><a href="../reference/canobs_setup.html">canobs_setup()</a></code> and <code><a href="../reference/generate_mosaics.html">generate_mosaics()</a></code> detect
+it and rename it <code>nvcuda.dll.odm_dummy</code>; if they cannot (no
+write access to the ODM folder), they print a warning that cannot be
+missed: rename it yourself, once, as administrator. Without an NVIDIA
+GPU, nothing to do.</p>
 <div class="section level3">
-<h3 id="if-you-need-to-ugrade-gdal">If you need to ugrade gdal :<a class="anchor" aria-label="anchor" href="#if-you-need-to-ugrade-gdal"></a>
+<h3 id="is-the-gpu-really-used">Is the GPU really used?<a class="anchor" aria-label="anchor" href="#is-the-gpu-really-used"></a>
 </h3>
-<p>🔻 Windows : Download GDAL-3.10.1-cp311-cp311-win_amd64.whl 🔻 Mac :
-Download gdal-3.10.1-cp311-cp311-macosx_13_0_x86_64.whl 🔻 Linux :
-Downloadgdal-3.10.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
-<br><br></p>
+<p><code><a href="../reference/canobs_setup.html">canobs_setup()</a></code> checks that nothing hides the NVIDIA
+driver, but only a real computation shows whether ODM uses the GPU.
+During <code><a href="../reference/generate_mosaics.html">generate_mosaics()</a></code>, canobsR watches the GPU while
+the depth maps are computed, and prints a warning that cannot be missed
+if it stays idle (<code>ODM IS NOT USING THE NVIDIA GPU</code>) or if
+OpenMVS fails on the GPU and ODM goes on on the processor
+(<code>OpenMVS FAILED ON THE GPU</code>; ODM itself does it silently).
+The processing goes on, on the processor (3 to 10 times slower). To know
+why, at any time, even during the run:</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu">canobsR</span><span class="fu">::</span><span class="fu"><a href="../reference/canobs_check_odm_gpu.html">canobs_check_odm_gpu</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<p>In a few seconds, without running ODM, it checks the computer (NVIDIA
+driver, start of CUDA as ODM checks it, ODM’s dummy
+<code>nvcuda.dll</code>, power settings) and reads the logs of the last
+<code><a href="../reference/generate_mosaics.html">generate_mosaics()</a></code> (or of the <code>out_dir</code> given),
+date by date: GPU used, idle, or failed. It ends with the probable cause
+and what to do. <code>test = TRUE</code> also runs OpenMVS for a few
+minutes on a scene of the project, with all its messages: this needs a
+project that still exists, i.e. <code><a href="../reference/generate_mosaics.html">generate_mosaics()</a></code> paused
+during the depth maps of a date, or run with
+<code>keep_projects = TRUE</code> (canobsR empties the project of each
+date once its mosaic is made).</p>
+<p>Frequent causes, seen on our computers:</p>
 <ul>
-<li>Open an anaconda command prompt</li>
-<li>Activate the environnement “canObsR-env”</li>
-<li>Install gdal from the GDAL-3.10.1 whl file <br><br>
-</li>
+<li>
+<strong>laptop with the Windows energy saver on, or on
+battery</strong>: the NVIDIA GPU is left unused or limited to a few
+watts. Seen on a laptop (RTX 2000 Ada): GPU idle in energy saver mode,
+used at 89 % in <em>Best performance</em>. canobsR warns at the start of
+each ODM run (and <code><a href="../reference/canobs_sitrep.html">canobs_sitrep()</a></code>) when the computer is on
+battery or the energy saver is on. Plug it in, turn the energy saver
+off, choose <em>Settings &gt; System &gt; Power &gt; Best
+performance</em>, and the performance profile of the maker’s software if
+there is one;</li>
+<li>
+<strong>ODM’s dummy <code>nvcuda.dll</code></strong> (Windows
+installer of ODM): renamed by <code><a href="../reference/canobs_setup.html">canobs_setup()</a></code> /
+<code><a href="../reference/canobs_install_odm.html">canobs_install_odm()</a></code>;</li>
+<li>
+<strong>not enough GPU memory</strong> for the depth maps (laptop
+GPUs of 4-8 GB): ODM then fails, and canobsR processes the date again on
+the processor automatically; <code>downscale_factor_depth_map = 4</code>
+needs 4 times less memory.</li>
 </ul>
-<p><em>In Anaconda prompt</em></p>
-<div class="sourceCode" id="cb9"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="ex">conda</span> activate canObs-env</span>
-<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a><span class="ex">pip</span> install your-path-to-gdal.whl</span></code></pre></div>
-<p><br><br></p>
-<p>You should be good to go now ! 🎉 <br><br></p>
+<p>The Windows Task Manager does not show CUDA computations when
+“hardware-accelerated GPU scheduling” is on: use <code>nvidia-smi</code>
+in a terminal (memory used and <code>GPU-Util</code>), or
+<code><a href="../reference/canobs_check_odm_gpu.html">canobs_check_odm_gpu()</a></code>.</p>
 </div>
+</div>
+<div class="section level2">
+<h2 id="metashape-optional">5. Metashape (optional)<a class="anchor" aria-label="anchor" href="#metashape-optional"></a>
+</h2>
+<p>To use <code>generate_mosaics(engine = "metashape")</code>, you need
+Metashape Professional with a <strong>2.x licence activated on the
+computer</strong> (in the application: <em>Help &gt; Activate
+product</em>), and its Python module in the environment of canobsR:</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu">canobsR</span><span class="fu">::</span><span class="fu"><a href="../reference/canobs_install_metashape.html">canobs_install_metashape</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<p>It downloads the Python module of Metashape (2.3.2 by default, ~150
+MB), installs it and checks that the licence is activated. A 2.x licence
+works with every 2.x version: the module can be more recent than the
+application. If no licence is activated, it says so in a frame that
+cannot be missed, <code><a href="https://umr-amap.github.io/canobsR/">library(canobsR)</a></code> reminds it, and
+<code>generate_mosaics(engine = "metashape")</code> stops before
+starting. To activate it:</p>
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu">canobsR</span><span class="fu">::</span><span class="fu"><a href="../reference/canobs_activate_metashape.html">canobs_activate_metashape</a></span><span class="op">(</span><span class="st">"XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"</span><span class="op">)</span>     <span class="co"># licence key (node-locked)</span></span>
+<span><span class="fu">canobsR</span><span class="fu">::</span><span class="fu"><a href="../reference/canobs_activate_metashape.html">canobs_activate_metashape</a></span><span class="op">(</span>server <span class="op">=</span> <span class="st">"27000@licences.my-lab.fr"</span><span class="op">)</span>  <span class="co"># or licence server (floating)</span></span></code></pre></div>
+<p>The key is sent to Agisoft (internet access to agisoft.com needed)
+and not stored by canobsR; the activation is the same as in the
+application (<em>Help &gt; Activate product</em>). Modules before 2.3
+cannot be used on Windows (they do not support the Python 3.12 of
+canobsR). Without internet access to agisoft.com: download the
+<em>Python 3 Module</em> from <a href="https://www.agisoft.com/downloads/installer/" class="external-link uri">https://www.agisoft.com/downloads/installer/</a>, then
+<code>canobs_install_metashape(wheel = "&lt;path of the .whl file&gt;")</code>.</p>
+</div>
+<div class="section level2">
+<h2 id="check-the-installation">6. Check the installation<a class="anchor" aria-label="anchor" href="#check-the-installation"></a>
+</h2>
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu">canobsR</span><span class="fu">::</span><span class="fu"><a href="../reference/canobs_sitrep.html">canobs_sitrep</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<p>prints what is installed and checks that it still works (it installs
+nothing). <strong>Copy its output, and the log file it names, in any bug
+report</strong> (<a href="https://github.com/umr-amap/canobsR/issues" class="external-link uri">https://github.com/umr-amap/canobsR/issues</a>).</p>
+<p>A first real test, on the <strong>test data</strong> of canobsR: 3
+flights over the same forest (133 images), on Zenodo (<a href="https://zenodo.org/records/14748367/files/canObsR_data.zip?download=1&amp;preview=1" class="external-link">download
+canObsR_data.zip</a>). Unzip it, then:</p>
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">flights</span> <span class="op">&lt;-</span> <span class="st">"C:/canobs_test/canObsR_data/1_my_drone_data"</span>      <span class="co"># the folder that contains the flight folders</span></span>
+<span><span class="va">chk</span> <span class="op">&lt;-</span> <span class="fu">canobsR</span><span class="fu">::</span><span class="fu"><a href="../reference/check_flights.html">check_flights</a></span><span class="op">(</span><span class="va">flights</span><span class="op">)</span>                         <span class="co"># reads the EXIF of the images, changes nothing</span></span>
+<span><span class="va">chk</span><span class="op">$</span><span class="va">folders</span></span>
+<span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu">canobsR</span><span class="fu">::</span><span class="fu"><a href="../reference/suggest_settings.html">suggest_settings</a></span><span class="op">(</span><span class="va">flights</span><span class="op">)</span>                        <span class="co"># settings for this computer</span></span>
+<span><span class="va">plan</span> <span class="op">&lt;-</span> <span class="fu">canobsR</span><span class="fu">::</span><span class="fu"><a href="../reference/plan_mosaics.html">plan_mosaics</a></span><span class="op">(</span><span class="va">flights</span>, <span class="st">"C:/canobs_test/results"</span>, settings <span class="op">=</span> <span class="va">s</span><span class="op">)</span></span>
+<span><span class="fu">canobsR</span><span class="fu">::</span><span class="fu"><a href="../reference/generate_mosaics.html">generate_mosaics</a></span><span class="op">(</span><span class="va">plan</span>, settings <span class="op">=</span> <span class="va">s</span><span class="op">)</span>                  <span class="co"># 3 mosaics: 20 min to 2 h depending on the computer</span></span></code></pre></div>
+<p>With your own data: one subfolder per date,
+e.g. <code>RGB_20250101</code> (see the <a href="../index.html">README</a>).</p>
+</div>
+<div class="section level2">
+<h2 id="troubleshooting">Troubleshooting<a class="anchor" aria-label="anchor" href="#troubleshooting"></a>
+</h2>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr class="header">
+<th>Message</th>
+<th>Cause, and what to do</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td><code>download of Miniforge failed</code></td>
+<td>No internet access, proxy or firewall. Behind a proxy, set it
+before:
+<code>Sys.setenv(https_proxy = "http://proxy:port", http_proxy = "http://proxy:port")</code>.
+Or install Miniforge by hand (<a href="https://conda-forge.org/download/" class="external-link uri">https://conda-forge.org/download/</a>, “Just Me”) and run
+<code>canobs_setup(conda = "&lt;folder&gt;/Scripts/conda.exe")</code>.</td>
+</tr>
+<tr class="even">
+<td><code>conda could not create the environment</code></td>
+<td>Look at the last lines printed, the full output is in the log.
+Frequent causes: proxy (conda needs
+<code>https://conda.anaconda.org</code>), antivirus blocking files, disk
+full, old conda. Try
+<code>canobs_setup(conda = "miniforge")</code>.</td>
+</tr>
+<tr class="odd">
+<td><code>CondaSSLError ... certificate verification</code></td>
+<td>The network inspects HTTPS (firewall) or blocks the domains of
+Anaconda. <code><a href="../reference/canobs_setup.html">canobs_setup()</a></code> tries by itself the certificates
+of the system and the conda-forge mirror
+<code>repo.prefix.dev</code>.</td>
+</tr>
+<tr class="even">
+<td><code>the path of conda contains spaces or accents</code></td>
+<td>Some packages fail to install there (frequent with Windows user
+names). <code>canobs_setup(conda = "miniforge")</code> installs
+Miniforge in <code>C:/canobs-miniforge3</code> in that case.</td>
+</tr>
+<tr class="odd">
+<td><code>The Python environment of canobsR is not installed</code></td>
+<td>
+<code><a href="../reference/canobs_setup.html">canobs_setup()</a></code> has not been run on this computer, or
+the environment was deleted: run it.</td>
+</tr>
+<tr class="even">
+<td><code>ODM WILL NOT USE THE GPU</code></td>
+<td>See <em>NVIDIA GPU</em> above.</td>
+</tr>
+<tr class="odd">
+<td>ODM stops at once, exit code <code>3221225477</code>, empty log</td>
+<td>ODM’s own Python crashes: see <a href="Known-issues.html#odm-stops-at-once-with-exit-code-3221225477-and-its-log-is-empty">Known
+issues</a>. <code><a href="../reference/canobs_sitrep.html">canobs_sitrep()</a></code> names the cause.</td>
+</tr>
+<tr class="even">
+<td>Anything else</td>
+<td>
+<code>canobs_setup(reinstall = TRUE)</code> recreates the
+environment from scratch. Otherwise, open an issue with the output of
+<code><a href="../reference/canobs_sitrep.html">canobs_sitrep()</a></code> and the log.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level2">
+<h2 id="uninstall">Uninstall<a class="anchor" aria-label="anchor" href="#uninstall"></a>
+</h2>
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu">canobsR</span><span class="fu">::</span><span class="fu"><a href="../reference/canobs_uninstall.html">canobs_uninstall</a></span><span class="op">(</span><span class="op">)</span>   <span class="co"># environment, Miniforge and ODM if installed by canobsR, configuration (asks)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/remove.packages.html" class="external-link">remove.packages</a></span><span class="op">(</span><span class="st">"canobsR"</span><span class="op">)</span>    <span class="co"># then, in a new R session</span></span></code></pre></div>
+<p>A conda or an ODM that existed before canobsR is kept, as well as the
+mosaics and projects.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>
@@ -274,7 +561,7 @@ Downloadgdal-3.10.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by Hugo Leblanc.</p>
+  <p>Maintained by UMR AMAP | <a href="https://github.com/umr-amap/canobsR" class="external-link">GitHub</a> | Developed by Hugo Leblanc, Hadrien Tulet, Pierre Ploton.</p>
 </div>
 
 <div class="pkgdown-footer-right">
@@ -286,8 +573,7 @@ Downloadgdal-3.10.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
 
 
 
-  pkgdown/footer.html
 
-  
-</body>
+
+  </body>
 </html>

@@ -2,16 +2,13 @@ pandoc: 3.8.3
 pkgdown: 2.2.1
 pkgdown_sha: ~
 articles:
-  Create-compatible-crown-delineation-file: Create-compatible-crown-delineation-file.html
-  Extract-crown-data: Extract-crown-data.html
-  Generate-and-align-orthomosaics: Generate-and-align-orthomosaics.html
-  Generate-crown-indices: Generate-crown-indices.html
-  Generate-crown-labels: Generate-crown-labels.html
+  Aggregate-mosaics: Aggregate-mosaics.html
+  Align-orthomosaics: Align-orthomosaics.html
+  canobspy-python: canobspy-python.html
+  Generate-orthomosaics: Generate-orthomosaics.html
   Installation-guide: Installation-guide.html
-  Prepare-database: Prepare-database.html
-  Visualize-data: Visualize-data.html
-  workflow: workflow.html
-last_built: 2026-12-07T15:44Z
+  Known-issues: Known-issues.html
+last_built: 2026-12-09T14:25Z
 urls:
-  reference: https://umr-amap.github.io/canObsR/reference
-  article: https://umr-amap.github.io/canObsR/articles
+  reference: https://umr-amap.github.io/canobsR/reference
+  article: https://umr-amap.github.io/canobsR/articles
