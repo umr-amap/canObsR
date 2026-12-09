@@ -12,15 +12,33 @@ body {
     background-color: #222222 !important;
 }
 
-
+/* Code blocks: light background, dark text; the colours of the R syntax are those of pkgdown */
 pre {
-    background-color: #282c34 !important; /* Dark background */
-    color: #ffffff !important; /* White text */
-    padding: 15px; /* Adds spacing */
-    border-radius: 5px; /* Soft rounded edges */
-    font-family: 'Courier New', monospace;
+    background-color: #f6f8fa;
+    color: #1f2328;
+    border: 1px solid #d0d7de;
+    padding: 15px;
+    border-radius: 5px;
     font-size: 14px;
 }
+
+/* Function names and inline code: dark orange, readable on white */
 code {
-    color: #ffcc66; /* Highlight inline code */
+    color: #b34700;
+}
+pre code {
+    color: inherit;
+}
+
+/* Dark theme (button at the top right) */
+[data-bs-theme="dark"] pre {
+    background-color: #1e2228;
+    color: #e6edf3;
+    border-color: #3d444d;
+}
+[data-bs-theme="dark"] code {
+    color: #ffb366;
+}
+[data-bs-theme="dark"] pre code {
+    color: inherit;
 }
