@@ -66,6 +66,27 @@ def snapped_extent(paths, res):
             math.ceil(max(xs) / res) * res, math.ceil(max(ys) / res) * res)
 
 
+def _check_same_site(paths, folder, factor=10):
+    """
+    The common grid is the union of the extents: a mosaic of another site in the folder makes it huge (memory
+    error). Refused with the list of the mosaics away from most of the others.
+    """
+    ext = [snapped_extent([p], 1) for p in paths]
+    area = [(e[2] - e[0]) * (e[3] - e[1]) for e in ext]
+    u = snapped_extent(paths, 1)
+    u_area = (u[2] - u[0]) * (u[3] - u[1])
+    if u_area <= factor * max(area):
+        return
+    meet = lambda a, b: not (a[2] < b[0] or a[0] > b[2] or a[3] < b[1] or a[1] > b[3])   # noqa: E731
+    n_meet = [sum(meet(e, f) for f in ext) for e in ext]
+    main = ext[n_meet.index(max(n_meet))]          # a mosaic of the site of most of the mosaics
+    apart = [os.path.basename(p) for p, e in zip(paths, ext) if not meet(e, main)]
+    raise ValueError(f'The mosaics of {folder} do not cover the same site: their common grid would be '
+                     f'{(u[2] - u[0]) / 1000:.1f} x {(u[3] - u[1]) / 1000:.1f} km. Away from the other mosaics: '
+                     f'{", ".join(apart) or "?"}. Move the mosaics of another site to another folder (or give '
+                     f'common_extent = FALSE: each mosaic on its own grid).')
+
+
 def aggregate_mosaic(src, dst, res=0.5, indices=None, extent=None, min_coverage=0.5, background=(255, 0),
                      strip_rows=2048):
     """
@@ -224,6 +245,8 @@ def aggregate_series(mosaics_dir, out_dir, resolution=0.5, indices=None, common_
         dems = {f: os.path.join(dem_dir, f) for f in files if os.path.isfile(os.path.join(dem_dir, f))}
         os.makedirs(os.path.join(out_dir, 'dem'), exist_ok=True)
         print(f'Elevation models: {len(dems)}/{len(files)} found in {dem_dir}', flush=True)
+    if common_extent:
+        _check_same_site(paths, mosaics_dir)
     extent = snapped_extent(paths + list(dems.values()), resolution) if common_extent else None
     print(f'{len(files)} mosaics -> {out_dir}: {resolution} m, bands R, G, B'
           + (', ' + ', '.join(indices) if indices else '')

@@ -377,6 +377,14 @@ The mosaics that could not be aligned (`status` `failed` in `align_journal.csv`)
 `align_mosaics()` ends with a warning listing them, and `aggregate_mosaics()` with a warning for the files it could
 not aggregate. Run the same command again to retry them (other options: `?align_mosaics`).
 
+### `MemoryError: Unable to allocate ... GiB` in `aggregate_mosaics()`
+
+**Cause.** A mosaic of another site in the folder (e.g. a single mosaic aligned into the folder of a series): the
+common grid of all the dates is the union of their extents, here 20 x 110 km at 0.5 m.
+
+**Corrected.** `aggregate_mosaics()` now stops before, and names the mosaics away from the others. Move them to
+another folder (or `common_extent = FALSE`: each mosaic on its own grid). Keep one folder per site and series.
+
 ### Hundreds of `Value 255 in the source dataset has been changed to 254` during `align_mosaics()`
 
 **Cause.** Warnings of GDAL, printed by AROSICS and each of its processes: the white pixels (255) of the mosaic are
