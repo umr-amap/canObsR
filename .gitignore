@@ -21,7 +21,6 @@ installation_and_funcs.nb.html
 /doc/
 /Meta/
 __pycache__/
-!inst/ENGINES.md
 !inst/python/README.md
 !README.md
 !NEWS.md

@@ -1,15 +1,27 @@
-url: https://ppierre22.github.io/canObsR/
+url: https://umr-amap.github.io/canobsR/
 
 template:
   bootstrap: 5
   bootswatch: flatly
   light-switch: true
-  includes:
-    in_header: pkgdown/custom.css
-    after_body: pkgdown/footer.html
 
 development:
   mode: auto
+
+footer:
+  structure:
+    left: [amap, developed_by]
+    right: built_with
+  components:
+    amap: "Maintained by UMR AMAP | [GitHub](https://github.com/umr-amap/canobsR) |"
+
+home:
+  sidebar:
+    structure: [links, license, citation, team, dev]
+    components:
+      team:
+        title: Authors
+        text: Hugo Leblanc, Hadrien Tulet, Pierre Ploton
 
 navbar:
   title: "canobsR"

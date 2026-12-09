@@ -5,7 +5,7 @@
    .canobs_loaded$build <- .canobs_build(libname)
 }
 
-# "1.0.0, commit 5ef0c6e (PPierre22/canObsR@v1-restructure)", from the DESCRIPTION file installed on disk
+# "1.0.0, commit 5ef0c6e (umr-amap/canobsR@master)", from the DESCRIPTION file installed on disk
 .canobs_build <- function(lib = NULL) {
    d <- tryCatch(suppressWarnings(utils::packageDescription("canobsR", lib.loc = lib)), error = function(e) NULL)
    if (!is.list(d)) return(NA_character_)
@@ -47,7 +47,7 @@
 # Address of a page of the documentation site (first URL of the DESCRIPTION file): .doc_url("articles/Known-issues.html")
 .doc_url <- function(page = "") {
    u <- tryCatch(strsplit(utils::packageDescription("canobsR")$URL, "[, \n]+")[[1]][1], error = function(e) NULL)
-   if (is.null(u) || is.na(u)) u <- "https://ppierre22.github.io/canObsR/"
+   if (is.null(u) || is.na(u)) u <- "https://umr-amap.github.io/canobsR/"
    paste0(sub("/?$", "/", u), page)
 }
 

@@ -116,7 +116,7 @@ then deleted when the chunk is done: for images on a network drive;
 
 The two engines are set to do the same processing as far as possible (same images and dates, same number of
 keypoints, depth maps at the same image resolution, colour calibration on the same tie points); the remaining
-differences come from the software (see \code{system.file("ENGINES.md", package = "canobsR")}, in French).
+differences come from the software.
 \itemize{
 \item \code{downscale_factor_depth_map} (2): size of the depth maps: 1 (images at full size), 2 (half size: Metashape
 "High", ODM "ultra"), 4 (quarter: 2 to 3 times faster, 4 times less memory, less detail in the 3D surface),

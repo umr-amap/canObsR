@@ -360,8 +360,7 @@ that the mosaics already made keep the previous ones (`overwrite = TRUE` makes t
 `engine = "odm"` (default) is free and runs on Windows, Linux (docker or native) and macOS (docker).
 `engine = "metashape"` needs a licence (`canobs_install_metashape()`). Both chains are set to give comparable
 results: same Time-SIFT logic, colour calibration of the images on the tie points of the block (white balance per
-image, vignetting per camera), same resolution and projection. Their differences are documented in
-`system.file("ENGINES.md", package = "canobsR")`.
+image, vignetting per camera), same resolution and projection.
 
 The other settings are advanced options of `generate_mosaics()`, documented in `?generate_mosaics`, for example:
 

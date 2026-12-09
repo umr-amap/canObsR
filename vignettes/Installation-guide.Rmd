@@ -76,7 +76,7 @@ options(repos = c(CRAN = "https://packagemanager.posit.co/cran/__linux__/noble/l
 
 ```{r}
 install.packages("remotes")
-remotes::install_github("PPierre22/canObsR@v1-restructure")
+remotes::install_github("umr-amap/canobsR")
 ```
 
 ## 3. Install the Python environment: `canobs_setup()`
@@ -94,7 +94,7 @@ through six steps, and reports each check as `[OK]`, `[--]` (optional component 
 followed by what to do), and ends with a summary of what is still to do:
 
 ```
-    canobsR 0.9.0.9000 - installation of the Python environment
+    canobsR 1.0.0 - installation of the Python environment
     log: C:/Users/me/AppData/Roaming/R/config/R/canobsR/setup_20261125_101500.log
 
 ==> 1/6 conda
@@ -116,7 +116,7 @@ Install Miniforge (conda of conda-forge, ~400 MB on disk) in C:/Users/me/AppData
 
 ==> 4/6 checks
 [OK] python 3.12.16
-[OK] canobspy 0.9.0.9000
+[OK] canobspy 1.0.0
 [OK] numpy 2.5.5
 [OK] gdal 3.13.3
 [OK] arosics 1.14.0
@@ -260,7 +260,7 @@ canobsR::canobs_sitrep()
 ```
 
 prints what is installed and checks that it still works (it installs nothing). **Copy its output, and the log
-file it names, in any bug report** (<https://github.com/PPierre22/canObsR/issues>).
+file it names, in any bug report** (<https://github.com/umr-amap/canobsR/issues>).
 
 A first real test, on the **test data** of canobsR: 3 flights over the same forest (133 images), on
 Zenodo ([download canObsR_data.zip](https://zenodo.org/records/14748367/files/canObsR_data.zip?download=1&preview=1)).

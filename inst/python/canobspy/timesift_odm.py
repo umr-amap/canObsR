@@ -81,7 +81,7 @@ THREAD_MEMORY_GB = {1: 0.6, 2: 0.3, 4: 0.2, 8: 0.15, 16: 0.1}
 EXEC_OPTIONS = {'--no-gpu': 0, '--max-concurrency': 1, '--optimize-disk-space': 0}
 # Settings of the Metashape pipeline of canobsR, reproduced with ODM (see the documentation of the engines):
 GPS_ACCURACY = 10               # m, Metashape default accuracy of the camera positions (Reference settings)
-KEYPOINT_LIMIT = 10000          # keypoints per image (Metashape pipeline: 100000; see ENGINES.md, tests of 24/11/2026)
+KEYPOINT_LIMIT = 10000          # keypoints per image (Metashape pipeline: 100000; tests of 24/11/2026)
 TIMINGS_FILE = 'timings.csv'
 TMP_NAME = '_tmp'               # default folder of the temporary files, created by generate_mosaics() in out_dir_project
 COLOR_FILE = 'color_gains.csv'

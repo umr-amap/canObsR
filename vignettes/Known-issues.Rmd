@@ -71,11 +71,11 @@ or it is still loaded: R keeps the code it loaded when the session started.
 **Solution.**
 
 ```{r}
-remotes::install_github("PPierre22/canObsR@v1-restructure", force = TRUE)
+remotes::install_github("umr-amap/canobsR", force = TRUE)
 # then restart R (RStudio: Session > Restart R)
 ```
 
-**Detected.** `canobs_sitrep()` prints the commit installed (`canobsR 0.9.0.9000, commit d2c7c98 ...`).
+**Detected.** `canobs_sitrep()` prints the commit installed (`canobsR 1.0.0, commit d2c7c98 ...`).
 `canobs_sitrep()` and `generate_mosaics()` say when canobsR was reinstalled after the R session loaded it.
 
 ## ODM on Windows
@@ -408,5 +408,5 @@ gives their number.
 
 ## Something else
 
-Open an issue on <https://github.com/PPierre22/canObsR/issues> with the output of `canobs_sitrep()`, the error,
+Open an issue on <https://github.com/umr-amap/canobsR/issues> with the output of `canobs_sitrep()`, the error,
 and the log it names: `out_dir/logs/<chunk>.log` for `generate_mosaics()`.

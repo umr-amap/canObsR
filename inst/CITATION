@@ -4,7 +4,7 @@ bibentry(
   author = c(person("Hugo", "Leblanc"), person("Hadrien", "Tulet"), person("Pierre", "Ploton")),
   year = "2026",
   note = "R package version 1.0.0",
-  url = "https://github.com/PPierre22/canObsR",
+  url = "https://github.com/umr-amap/canobsR",
   textVersion = paste("Leblanc H., Tulet H., Ploton P. (2026). canobsR: multi-temporal orthomosaics of long series",
-                      "of drone flights. R package version 1.0.0. https://github.com/PPierre22/canObsR")
+                      "of drone flights. R package version 1.0.0. https://github.com/umr-amap/canobsR")
 )

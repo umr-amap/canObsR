@@ -47,7 +47,7 @@ python -m canobspy info
 **Without R**, from the repository (folder `inst/python`):
 
 ```
-git clone -b v1-restructure https://github.com/PPierre22/canObsR
+git clone https://github.com/umr-amap/canobsR
 cd canobsR/inst/python
 # Python 3.12, numpy, pillow, GDAL, AROSICS (conda-forge)
 conda env create -f environment.yml

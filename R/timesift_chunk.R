@@ -9,7 +9,7 @@
 #' keypoints, same accuracy of the GPS positions, depth maps at the same image resolution, colour calibration on the
 #' same tie points, products rendered at `resol_ref` in `crs`); the remaining differences come from the algorithms of
 #' each software (e.g. ODM detects the keypoints on images of 4480 px at most, and projects the images on a simplified
-#' 2.5D mesh instead of a DEM). They are described in `system.file("ENGINES.md", package = "canobsR")` (in French).
+#' 2.5D mesh instead of a DEM).
 #'
 #' With `engine = "odm"`:
 #' * only RGB images are handled for now (`data_type` and `sun_sensor` are not used);

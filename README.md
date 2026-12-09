@@ -40,7 +40,7 @@ The minimum, once per computer:
 
 ``` r
 install.packages("remotes")
-remotes::install_github("PPierre22/canObsR@v1-restructure")
+remotes::install_github("umr-amap/canobsR")
 canobsR::canobs_setup()         # Python environment (GDAL, AROSICS) and checks: 5-15 min
 canobsR::canobs_install_odm()   # OpenDroneMap, the photogrammetry engine (Windows: a few minutes; Linux: 1-2 h)
 canobsR::canobs_sitrep()        # checks the whole installation, at any time
@@ -51,9 +51,11 @@ Everything is typed in R (RStudio), on Windows as on Linux. On
 terminal (RStudio has one, tab *Terminal*): the system libraries of the
 R packages, once, before these commands, and the compilation of ODM,
 which `canobs_install_odm()` starts in that terminal by itself.
-Optionally, `canobs_install_metashape()` for Metashape. Details:
-[installation
-guide](https://ppierre22.github.io/canObsR/articles/Installation-guide.html).
+Optionally, `canobs_install_metashape()` for Metashape. The version
+before 1.0 (package `canObsR`) stays available:
+`remotes::install_github("umr-amap/canobsR@legacy-v0")` (see `NEWS.md`).
+Details: [installation
+guide](https://umr-amap.github.io/canobsR/articles/Installation-guide.html).
 
 **Test data**: 3 flights over the same forest (133 images), on Zenodo
 ([download
@@ -132,30 +134,30 @@ prefix (`RGB_`) is free; the date is `YYYYMMDD`.
 
 ## Documentation
 
-- [Installation](https://ppierre22.github.io/canObsR/articles/Installation-guide.html)
+- [Installation](https://umr-amap.github.io/canobsR/articles/Installation-guide.html)
 - [Orthomosaics of a long
-  series](https://ppierre22.github.io/canObsR/articles/Generate-orthomosaics.html)
+  series](https://umr-amap.github.io/canobsR/articles/Generate-orthomosaics.html)
 - [Co-registration of a series of
-  orthomosaics](https://ppierre22.github.io/canObsR/articles/Align-orthomosaics.html)
+  orthomosaics](https://umr-amap.github.io/canobsR/articles/Align-orthomosaics.html)
 - [Lighter mosaics and spectral
-  indices](https://ppierre22.github.io/canObsR/articles/Aggregate-mosaics.html)
+  indices](https://umr-amap.github.io/canobsR/articles/Aggregate-mosaics.html)
 - [canobspy: the Python
-  package](https://ppierre22.github.io/canObsR/articles/canobspy-python.html)
+  package](https://umr-amap.github.io/canobsR/articles/canobspy-python.html)
 - [Known issues and their
-  solutions](https://ppierre22.github.io/canObsR/articles/Known-issues.html)
+  solutions](https://umr-amap.github.io/canobsR/articles/Known-issues.html)
 - [Reference: one page per
-  function](https://ppierre22.github.io/canObsR/reference/index.html)
+  function](https://umr-amap.github.io/canobsR/reference/index.html)
 
 ## Citation
 
 Leblanc H., Tulet H., Ploton P. (2026). canobsR: multi-temporal
 orthomosaics of long series of drone flights. R package version 1.0.0.
-<https://github.com/PPierre22/canObsR>
+<https://github.com/umr-amap/canobsR>
 
 `citation("canobsR")` gives the same reference.
 
 ## Licence, help
 
 MIT licence. Questions and bugs:
-<https://github.com/PPierre22/canObsR/issues>, with the output of
+<https://github.com/umr-amap/canobsR/issues>, with the output of
 `canobs_sitrep()`.

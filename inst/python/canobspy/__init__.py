@@ -11,7 +11,7 @@ Submodules are imported on demand, so that importing canobspy never requires Met
 """
 import importlib
 
-__version__ = "0.9.0.9000"  # same version as the R package canobsR
+__version__ = "1.0.0"  # same version as the R package canobsR
 
 _SUBMODULES = ("resources", "flights", "timesift_odm", "timesift_metashape", "compare", "selftest", "align", "aggregate")
 

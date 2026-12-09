@@ -1,7 +1,7 @@
 Package: canobsR
 Title: Orthomosaics of Long Series of Drone Flights (Time-SIFT) and their Co-Registration
-Version: 0.9.0.9000
-Date: 2026-11-25
+Version: 1.0.0
+Date: 2026-12-09
 Authors@R: c(
     person("Hugo", "Leblanc", email = "hugo.leblanc@ird.fr", role = c("aut", "cre")),
     person("Hadrien", "Tulet", role = "aut"),
@@ -34,5 +34,5 @@ Suggests:
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
 VignetteBuilder: knitr
-URL: https://ppierre22.github.io/canObsR/, https://github.com/PPierre22/canObsR/
-BugReports: https://github.com/PPierre22/canObsR/issues
+URL: https://umr-amap.github.io/canobsR/, https://github.com/umr-amap/canobsR/
+BugReports: https://github.com/umr-amap/canobsR/issues
