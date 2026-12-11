@@ -481,7 +481,8 @@ def extract_series(mosaics_dir, out_dir, wkt, paths, labels, crs=None, date_from
         cache_mb = max(int(cache_mb), min(6144, int(need * 1.3 / 2 ** 20) + 64))
         log(f'    {len(striped)} of the {len(todo)} mosaics are not tiled (blocks of whole rows): each window reads '
             f'whole rows of the mosaic. The crowns are read from top to bottom, with a cache of {cache_mb} MB per '
-            f'process. Tiled mosaics with overviews are read much faster.')
+            f'process. With all the crowns of a site the whole mosaic is read anyway; for a few crowns (a '
+            f'species, some ids), tiled mosaics would be read much faster.')
     for k in todo:                                   # a mosaic that no crown touches: wrong system, other site?
         sh, (xmin, ymin, xmax, ymax) = shapes[mosaics[k]['proj']], extents[k]
         if not any(s['x0'] < xmax and s['x0'] + s['side'] > xmin and s['y1'] > ymin and s['y1'] - s['side'] < ymax
