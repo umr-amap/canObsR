@@ -41,16 +41,18 @@ The minimum, once per computer:
 ``` r
 install.packages("remotes")
 remotes::install_github("umr-amap/canobsR")
-canobsR::canobs_setup()         # Python environment (GDAL, AROSICS) and checks: 5-15 min
-canobsR::canobs_install_odm()   # OpenDroneMap, the photogrammetry engine (Windows: a few minutes; Linux: 1-2 h)
-canobsR::canobs_sitrep()        # checks the whole installation, at any time
+canobsR::canobs_setup()   # Python environment (GDAL, AROSICS), ODM on Windows, checks: 10-25 min
 ```
 
-Everything is typed in R (RStudio), on Windows as on Linux. On
-**Linux**, two steps need the administrator password, typed in a
-terminal (RStudio has one, tab *Terminal*): the system libraries of the
-R packages, once, before these commands, and the compilation of ODM,
-which `canobs_install_odm()` starts in that terminal by itself.
+Everything is typed in R (RStudio), on Windows as on Linux.
+`canobs_setup()` ends with what is left to do, if anything. On
+**Windows**, it offers to install ODM, the photogrammetry engine (a few
+minutes). On **Linux**, ODM is compiled afterwards with
+`canobs_install_odm()` (1-2 h); two steps need the administrator
+password, typed in a terminal (RStudio has one, tab *Terminal*): the
+system libraries of the R packages, once, before these commands, and the
+compilation of ODM, which `canobs_install_odm()` starts in that terminal
+by itself. `canobs_sitrep()` checks the installation at any time.
 Optionally, `canobs_install_metashape()` for Metashape. The version
 before 1.0 (package `canObsR`) stays available:
 `remotes::install_github("umr-amap/canobsR@legacy-v0")` (see `NEWS.md`).
@@ -141,6 +143,8 @@ prefix (`RGB_`) is free; the date is `YYYYMMDD`.
   orthomosaics](https://umr-amap.github.io/canobsR/articles/Align-orthomosaics.html)
 - [Lighter mosaics and spectral
   indices](https://umr-amap.github.io/canobsR/articles/Aggregate-mosaics.html)
+- [Unit windows of tree
+  crowns](https://umr-amap.github.io/canobsR/articles/Unit-windows.html)
 - [canobspy: the Python
   package](https://umr-amap.github.io/canobsR/articles/canobspy-python.html)
 - [Known issues and their

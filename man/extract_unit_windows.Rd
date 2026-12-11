@@ -8,6 +8,8 @@ extract_unit_windows(
   mosaics_dir,
   crowns,
   out_dir,
+  tree_col = "id",
+  species_col = "species",
   layout = "{species}/ID_{id}_{species}_{epoch}",
   from = NULL,
   to = NULL,
@@ -23,17 +25,23 @@ extract_unit_windows(
 \item{mosaics_dir}{character. Folder of the mosaics (\code{.tif}, a date \code{YYYYMMDD} in their names).}
 
 \item{crowns}{Path of the crown polygons (\code{.gpkg}, \code{.shp} or any format read by \code{\link[sf:st_read]{sf::read_sf()}}), or an \code{sf}
-object. One polygon (or multipolygon) per crown, with a column of identifiers (\code{id} by default) and, for the
-default layout, of species (\code{species}).}
+object. One polygon (or multipolygon) per crown, with a column of tree identifiers (\code{tree_col}) and, for the
+default layout, of species (\code{species_col}).}
 
 \item{out_dir}{character. Root folder of the images.}
 
-\item{layout}{character. Sub-folders and file names (section Layout).}
+\item{tree_col}{character. Column of the identifiers of the trees (one per crown): \code{{id}} in the layout, values
+of \code{ids}.}
+
+\item{species_col}{character. Column of the species: \code{{species}} in the layout, values of \code{species}, title of the
+images. Missing values give \code{indet}.}
+
+\item{layout}{character. Sub-folders and file names (section Layout and \code{vignette("Unit-windows")}).}
 
 \item{from, to}{Dates (\code{Date}, \code{"2025-01-15"} or \code{"20250115"}): only the mosaics between them (included). NULL:
 no limit.}
 
-\item{ids}{Identifiers of the crowns to process (values of the column \code{id_col}). NULL: all.}
+\item{ids}{Identifiers of the crowns to process (values of the column \code{tree_col}). NULL: all.}
 
 \item{species}{Species to process (values of the column \code{species_col}). NULL: all.}
 
@@ -45,8 +53,7 @@ no limit.}
 
 \item{...}{Advanced options (an unknown name is an error):
 \itemize{
-\item \code{id_col} (\code{"id"}), \code{species_col} (\code{"species"}): columns of the identifiers and species; \code{layer}: layer of a
-GeoPackage with several layers;
+\item \code{layer}: layer of a GeoPackage with several layers;
 \item \code{pattern}: regular expression the file names of the mosaics must match, when the folder holds other
 rasters (e.g. \code{"_aligned_local\\\\.tif$"});
 \item \code{epochs}: epochs (e.g. \code{"20250115"}) or names of the mosaics (without \code{.tif}) to process, instead of
@@ -101,7 +108,7 @@ if needed.
 A path relative to \code{out_dir}, without extension: \code{/} separates the sub-folders, and \code{{...}} are replaced for each
 crown and mosaic. The extension (\code{.jpeg}) is added.
 \itemize{
-\item Crown: \code{{id}}, \code{{species}} (the columns \code{id_col} and \code{species_col}), or any column of the crown file (e.g.
+\item Crown: \code{{id}}, \code{{species}} (the columns \code{tree_col} and \code{species_col}), or any column of the crown file (e.g.
 \code{{family}}, \code{{genus}}). Missing values give \code{indet}; characters not allowed in file names (\verb{/ \\ : * ? " < > |})
 are replaced by \code{-}.
 \item Mosaic: \code{{epoch}} (date and drone: \code{20250115} or \verb{20250115_Matrice4E}), \code{{date}} (\code{YYYYMMDD}), \code{{year}},
@@ -121,22 +128,24 @@ are replaced by \code{-}.
 \examples{
 \dontrun{
 # all the crowns on all the aligned mosaics: one folder per species
-extract_unit_windows("D:/bouamir/3_aligned", "D:/bouamir/crowns.gpkg", "D:/bouamir/unit_windows")
+extract_unit_windows("D:/bouamir/3_aligned", "D:/bouamir/crowns.gpkg", "D:/bouamir/unit_windows",
+                     tree_col = "id", species_col = "tx_sp_lvl")
 
-# one folder per crown, flights of 2025, two species; columns of the file named differently
+# one folder per tree, flights of 2025, two species
 uw <- extract_unit_windows("D:/bouamir/3_aligned", "D:/bouamir/crowns.gpkg", "D:/bouamir/unit_windows",
-                          layout = "ID_{id}_{species}/ID_{id}_{species}_{epoch}",
-                          from = "2025-01-01", to = "2025-12-31",
-                          species = c("Klainedoxa gabonensis", "Erythrophleum suaveolens"),
-                          species_col = "tx_sp_lvl")
+                           tree_col = "id", species_col = "tx_sp_lvl",
+                           layout = "ID_{id}_{species}/ID_{id}_{species}_{epoch}",
+                           from = "2025-01-01", to = "2025-12-31",
+                           species = c("Klainedoxa gabonensis", "Erythrophleum suaveolens"))
 table(uw$status)
 
-# a few crowns, any selection made in R
+# a few crowns, any selection made in R; one folder per species and year
 cr <- sf::read_sf("D:/bouamir/crowns.gpkg")
-extract_unit_windows("D:/bouamir/3_aligned", cr[cr$genus == "Dialium", ], "D:/bouamir/unit_windows_dialium",
-                    layout = "{species}/{year}/ID_{id}_{epoch}")
+extract_unit_windows("D:/bouamir/3_aligned", cr[cr$tax_gen \%in\% "Dialium", ], "D:/bouamir/unit_windows_dialium",
+                     tree_col = "id", species_col = "tx_sp_lvl", layout = "{species}/{year}/ID_{id}_{epoch}")
 }
 }
 \seealso{
-\code{\link[=align_mosaics]{align_mosaics()}} for the mosaics, \code{\link[=aggregate_mosaics]{aggregate_mosaics()}} for lighter whole mosaics.
+\code{vignette("Unit-windows")}; \code{\link[=align_mosaics]{align_mosaics()}} for the mosaics, \code{\link[=aggregate_mosaics]{aggregate_mosaics()}} for lighter whole
+mosaics.
 }

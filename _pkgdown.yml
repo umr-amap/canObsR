@@ -37,6 +37,7 @@ articles:
   - Generate-orthomosaics
   - Align-orthomosaics
   - Aggregate-mosaics
+  - Unit-windows
   - canobspy-python
   - Known-issues
 

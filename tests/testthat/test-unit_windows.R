@@ -5,7 +5,7 @@ test_that("the layout gives one path per crown, fields of the mosaic left for ca
    expect_equal(canobsR:::.uw_paths(df, "ID_{id}_{species}/ID_{id}_{species}_{epoch}.jpeg")[1],
                 "ID_2603_Klainedoxa gabonensis/ID_2603_Klainedoxa gabonensis_{epoch}")
    expect_equal(canobsR:::.uw_paths(df, "{family}/{year}/ID_{id}_{date}")[2], "Fabaceae/{year}/ID_12_{date}")
-   expect_equal(canobsR:::.uw_paths(data.frame(n = 1, sp = "a/b: c."), "{sp}/{n}_{epoch}", id_col = "n"), "a-b- c/1_{epoch}")
+   expect_equal(canobsR:::.uw_paths(data.frame(n = 1, sp = "a/b: c."), "{sp}/{n}_{epoch}", tree_col = "n"), "a-b- c/1_{epoch}")
 })
 
 test_that("bad layouts are refused", {
@@ -32,7 +32,7 @@ test_that("crowns are selected by ids and species, non-polygons left out", {
    expect_equal(canobsR:::.uw_select(cr, NULL, "a", "id", "species")$id, c(1, 3))
    expect_warning(s <- canobsR:::.uw_select(cr, c(2, 9), NULL, "id", "species"), "9")
    expect_equal(s$id, 2)
-   expect_error(canobsR:::.uw_select(cr, NULL, NULL, "tree", "species"), "id_col")
+   expect_error(canobsR:::.uw_select(cr, NULL, NULL, "tree", "species"), "tree_col")
    expect_warning(p <- canobsR:::.uw_polygons(cr, "id"), "left out")
    expect_equal(p$id, 1:2)
 })

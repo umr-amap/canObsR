@@ -2,7 +2,7 @@
 # R prepares the crowns (selection, outlines, file names from the layout); canobspy.unit_windows reads the windows
 # and writes the images, in parallel.
 
-.unit_windows_options <- list(id_col = "id", species_col = "species", layer = NULL, pattern = NULL, epochs = NULL,
+.unit_windows_options <- list(layer = NULL, pattern = NULL, epochs = NULL,
                               overwrite = FALSE,
                              no_data = "image", min_coverage = 0, header = TRUE, outline = "red", outline_width = 2,
                              format = "jpeg", quality = 90, background = c(255, 0), chunk = 200)
@@ -43,7 +43,7 @@
 #' A path relative to `out_dir`, without extension: `/` separates the sub-folders, and `{...}` are replaced for each
 #' crown and mosaic. The extension (`.jpeg`) is added.
 #'
-#' * Crown: `{id}`, `{species}` (the columns `id_col` and `species_col`), or any column of the crown file (e.g.
+#' * Crown: `{id}`, `{species}` (the columns `tree_col` and `species_col`), or any column of the crown file (e.g.
 #'   `{family}`, `{genus}`). Missing values give `indet`; characters not allowed in file names (`/ \ : * ? " < > |`)
 #'   are replaced by `-`.
 #' * Mosaic: `{epoch}` (date and drone: `20250115` or `20250115_Matrice4E`), `{date}` (`YYYYMMDD`), `{year}`,
@@ -61,20 +61,23 @@
 #'
 #' @param mosaics_dir character. Folder of the mosaics (`.tif`, a date `YYYYMMDD` in their names).
 #' @param crowns Path of the crown polygons (`.gpkg`, `.shp` or any format read by [sf::read_sf()]), or an `sf`
-#'   object. One polygon (or multipolygon) per crown, with a column of identifiers (`id` by default) and, for the
-#'   default layout, of species (`species`).
+#'   object. One polygon (or multipolygon) per crown, with a column of tree identifiers (`tree_col`) and, for the
+#'   default layout, of species (`species_col`).
 #' @param out_dir character. Root folder of the images.
-#' @param layout character. Sub-folders and file names (section Layout).
+#' @param tree_col character. Column of the identifiers of the trees (one per crown): `{id}` in the layout, values
+#'   of `ids`.
+#' @param species_col character. Column of the species: `{species}` in the layout, values of `species`, title of the
+#'   images. Missing values give `indet`.
+#' @param layout character. Sub-folders and file names (section Layout and `vignette("Unit-windows")`).
 #' @param from,to Dates (`Date`, `"2025-01-15"` or `"20250115"`): only the mosaics between them (included). NULL:
 #'   no limit.
-#' @param ids Identifiers of the crowns to process (values of the column `id_col`). NULL: all.
+#' @param ids Identifiers of the crowns to process (values of the column `tree_col`). NULL: all.
 #' @param species Species to process (values of the column `species_col`). NULL: all.
 #' @param buffer numeric. Margin around the crown, in metres.
 #' @param size integer. Width of the images in pixels (without the header line).
 #' @param n_cores Number of parallel processes, or `"auto"` (processors minus a few, at most 16).
 #' @param ... Advanced options (an unknown name is an error):
-#'   * `id_col` (`"id"`), `species_col` (`"species"`): columns of the identifiers and species; `layer`: layer of a
-#'     GeoPackage with several layers;
+#'   * `layer`: layer of a GeoPackage with several layers;
 #'   * `pattern`: regular expression the file names of the mosaics must match, when the folder holds other
 #'     rasters (e.g. `"_aligned_local\\.tif$"`);
 #'   * `epochs`: epochs (e.g. `"20250115"`) or names of the mosaics (without `.tif`) to process, instead of
@@ -92,35 +95,42 @@
 #'
 #'   The coordinates of each image are in its comment (JPEG) or description (PNG): geotransform of the map, below the
 #'   header line.
-#' @seealso [align_mosaics()] for the mosaics, [aggregate_mosaics()] for lighter whole mosaics.
+#' @seealso `vignette("Unit-windows")`; [align_mosaics()] for the mosaics, [aggregate_mosaics()] for lighter whole
+#'   mosaics.
 #' @export
 #' @examples
 #' \dontrun{
 #' # all the crowns on all the aligned mosaics: one folder per species
-#' extract_unit_windows("D:/bouamir/3_aligned", "D:/bouamir/crowns.gpkg", "D:/bouamir/unit_windows")
+#' extract_unit_windows("D:/bouamir/3_aligned", "D:/bouamir/crowns.gpkg", "D:/bouamir/unit_windows",
+#'                      tree_col = "id", species_col = "tx_sp_lvl")
 #'
-#' # one folder per crown, flights of 2025, two species; columns of the file named differently
+#' # one folder per tree, flights of 2025, two species
 #' uw <- extract_unit_windows("D:/bouamir/3_aligned", "D:/bouamir/crowns.gpkg", "D:/bouamir/unit_windows",
-#'                           layout = "ID_{id}_{species}/ID_{id}_{species}_{epoch}",
-#'                           from = "2025-01-01", to = "2025-12-31",
-#'                           species = c("Klainedoxa gabonensis", "Erythrophleum suaveolens"),
-#'                           species_col = "tx_sp_lvl")
+#'                            tree_col = "id", species_col = "tx_sp_lvl",
+#'                            layout = "ID_{id}_{species}/ID_{id}_{species}_{epoch}",
+#'                            from = "2025-01-01", to = "2025-12-31",
+#'                            species = c("Klainedoxa gabonensis", "Erythrophleum suaveolens"))
 #' table(uw$status)
 #'
-#' # a few crowns, any selection made in R
+#' # a few crowns, any selection made in R; one folder per species and year
 #' cr <- sf::read_sf("D:/bouamir/crowns.gpkg")
-#' extract_unit_windows("D:/bouamir/3_aligned", cr[cr$genus == "Dialium", ], "D:/bouamir/unit_windows_dialium",
-#'                     layout = "{species}/{year}/ID_{id}_{epoch}")
+#' extract_unit_windows("D:/bouamir/3_aligned", cr[cr$tax_gen %in% "Dialium", ], "D:/bouamir/unit_windows_dialium",
+#'                      tree_col = "id", species_col = "tx_sp_lvl", layout = "{species}/{year}/ID_{id}_{epoch}")
 #' }
-extract_unit_windows <- function(mosaics_dir, crowns, out_dir, layout = "{species}/ID_{id}_{species}_{epoch}",
-                                from = NULL, to = NULL, ids = NULL, species = NULL, buffer = 10, size = 800,
-                                n_cores = "auto", ...) {
+extract_unit_windows <- function(mosaics_dir, crowns, out_dir, tree_col = "id", species_col = "species",
+                                 layout = "{species}/ID_{id}_{species}_{epoch}",
+                                 from = NULL, to = NULL, ids = NULL, species = NULL, buffer = 10, size = 800,
+                                 n_cores = "auto", ...) {
    dots <- list(...)
    bad <- setdiff(names(dots), names(.unit_windows_options))
    if (length(bad)) stop("Unknown option(s): ", paste(bad, collapse = ", "), ". Options: ",
                          paste(names(.unit_windows_options), collapse = ", "), " (see ?extract_unit_windows).", call. = FALSE)
    opt <- utils::modifyList(.unit_windows_options, dots, keep.null = TRUE)
    if (!dir.exists(mosaics_dir)) stop("Folder not found: ", mosaics_dir, call. = FALSE)
+   for (a in c("tree_col", "species_col")) {
+      v <- get(a)
+      if (!is.character(v) || length(v) != 1 || !nzchar(v)) stop(a, ": the name of one column of the crowns.", call. = FALSE)
+   }
    if (!(identical(n_cores, "auto") || (is.numeric(n_cores) && length(n_cores) == 1 && n_cores >= 1)))
       stop("n_cores: \"auto\" or a number of processes.", call. = FALSE)
    if (!is.numeric(buffer) || buffer < 0) stop("buffer: a margin in metres (>= 0).", call. = FALSE)
@@ -129,12 +139,12 @@ extract_unit_windows <- function(mosaics_dir, crowns, out_dir, layout = "{specie
    if (!is.null(date_from) && !is.null(date_to) && date_from > date_to) stop("from is after to.", call. = FALSE)
 
    cr <- .uw_read_crowns(crowns, opt$layer)
-   cr <- .uw_select(cr, ids, species, opt$id_col, opt$species_col)
-   cr <- .uw_polygons(cr, opt$id_col)
+   cr <- .uw_select(cr, ids, species, tree_col, species_col)
+   cr <- .uw_polygons(cr, tree_col)
    df <- sf::st_drop_geometry(cr)
-   paths <- .uw_paths(df, layout, opt$id_col, opt$species_col)
-   sp <- if (opt$species_col %in% names(df)) .uw_clean(df[[opt$species_col]], strict = FALSE) else NULL
-   labels <- paste0(if (is.null(sp)) "" else paste0(sp, " | "), "ID ", df[[opt$id_col]])
+   paths <- .uw_paths(df, layout, tree_col, species_col)
+   sp <- if (species_col %in% names(df)) .uw_clean(df[[species_col]], strict = FALSE) else NULL
+   labels <- paste0(if (is.null(sp)) "" else paste0(sp, " | "), "ID ", df[[tree_col]])
    crs <- sf::st_crs(cr)
    wkt <- sf::st_as_text(sf::st_geometry(cr), digits = 15)
 
@@ -161,7 +171,7 @@ extract_unit_windows <- function(mosaics_dir, crowns, out_dir, layout = "{specie
       p
    }), use.names = FALSE)
    num <- function(x) vapply(x, function(v) if (is.null(v)) NA_real_ else as.numeric(v), 0)
-   out <- data.frame(id = rep(df[[opt$id_col]], nm), stringsAsFactors = FALSE)
+   out <- data.frame(id = rep(df[[tree_col]], nm), stringsAsFactors = FALSE)
    if (!is.null(sp)) out$species <- rep(sp, nm)
    out$epoch <- rep(field("epoch"), each = nc)
    out$date <- as.Date(rep(field("date"), each = nc), format = "%Y%m%d")
@@ -202,17 +212,17 @@ extract_unit_windows <- function(mosaics_dir, crowns, out_dir, layout = "{specie
    } else sf::read_sf(crowns, layer = layer)
 }
 
-.uw_select <- function(cr, ids, species, id_col, species_col) {
+.uw_select <- function(cr, ids, species, tree_col, species_col) {
    cols <- setdiff(names(cr), attr(cr, "sf_column"))
-   if (!id_col %in% cols)
-      stop("No column \"", id_col, "\" (identifiers of the crowns) in the crowns. Columns: ", paste(cols, collapse = ", "),
-           ". Give the right one with id_col = \"...\".", call. = FALSE)
-   if (anyNA(cr[[id_col]])) stop(sum(is.na(cr[[id_col]])), " crown(s) without identifier (", id_col, " = NA).", call. = FALSE)
+   if (!tree_col %in% cols)
+      stop("No column \"", tree_col, "\" (identifiers of the crowns) in the crowns. Columns: ", paste(cols, collapse = ", "),
+           ". Give the right one with tree_col = \"...\".", call. = FALSE)
+   if (anyNA(cr[[tree_col]])) stop(sum(is.na(cr[[tree_col]])), " crown(s) without identifier (", tree_col, " = NA).", call. = FALSE)
    if (!is.null(ids)) {
-      miss <- setdiff(as.character(ids), as.character(cr[[id_col]]))
+      miss <- setdiff(as.character(ids), as.character(cr[[tree_col]]))
       if (length(miss)) warning(length(miss), " id(s) not found in the crowns: ", paste(utils::head(miss, 10), collapse = ", "),
                                 call. = FALSE)
-      cr <- cr[as.character(cr[[id_col]]) %in% as.character(ids), ]
+      cr <- cr[as.character(cr[[tree_col]]) %in% as.character(ids), ]
    }
    if (!is.null(species)) {
       if (!species_col %in% cols)
@@ -227,7 +237,7 @@ extract_unit_windows <- function(mosaics_dir, crowns, out_dir, layout = "{specie
 }
 
 # polygons and multipolygons only, valid, 2D; the others are dropped with a warning
-.uw_polygons <- function(cr, id_col) {
+.uw_polygons <- function(cr, tree_col) {
    cr <- sf::st_zm(cr)
    empty <- sf::st_is_empty(cr)
    valid <- sf::st_is_valid(cr)
@@ -241,8 +251,8 @@ extract_unit_windows <- function(mosaics_dir, crowns, out_dir, layout = "{specie
    sf::st_geometry(cr) <- g
    keep <- as.character(sf::st_geometry_type(cr)) %in% c("POLYGON", "MULTIPOLYGON") & !sf::st_is_empty(cr)
    if (any(!keep)) {
-      warning(sum(!keep), " crown(s) without a polygon (empty, point or line), left out: ", id_col, " ",
-              paste(utils::head(cr[[id_col]][!keep], 10), collapse = ", "), call. = FALSE)
+      warning(sum(!keep), " crown(s) without a polygon (empty, point or line), left out: ", tree_col, " ",
+              paste(utils::head(cr[[tree_col]][!keep], 10), collapse = ", "), call. = FALSE)
       cr <- cr[keep, ]
    }
    if (!nrow(cr)) stop("No crown polygon.", call. = FALSE)
@@ -261,7 +271,7 @@ extract_unit_windows <- function(mosaics_dir, crowns, out_dir, layout = "{specie
 }
 
 # Path of each crown relative to out_dir, without extension; the fields of the mosaic stay as {epoch}, {date}, ...
-.uw_paths <- function(df, layout, id_col = "id", species_col = "species") {
+.uw_paths <- function(df, layout, tree_col = "id", species_col = "species") {
    if (!is.character(layout) || length(layout) != 1 || !nzchar(layout))
       stop("layout: one character string, e.g. \"{species}/ID_{id}_{species}_{epoch}\".", call. = FALSE)
    layout <- gsub("/+", "/", gsub("\\\\", "/", layout))
@@ -276,12 +286,12 @@ extract_unit_windows <- function(mosaics_dir, crowns, out_dir, layout = "{specie
       stop("The layout must contain {epoch} (or {date}, {mosaic}): otherwise the images of all the dates would have ",
            "the same name. E.g. \"{species}/ID_{id}_{species}_{epoch}\".", call. = FALSE)
    if (any(grepl("[{}]", lit))) stop("Unmatched { or } in the layout: \"", layout, "\".", call. = FALSE)
-   col_of <- function(k) if (k == "id") id_col else if (k == "species") species_col else k
+   col_of <- function(k) if (k == "id") tree_col else if (k == "species") species_col else k
    fields <- setdiff(keys, .uw_mosaic_keys)
    unknown <- fields[!vapply(fields, function(k) col_of(k) %in% names(df), TRUE)]
    if (length(unknown))
       stop("Unknown in the layout: ", paste0("{", unknown, "}", collapse = ", "), ". Available: ",
-           paste0("{", c(.uw_mosaic_keys, "id", "species", setdiff(names(df), c(id_col, species_col))), "}", collapse = ", "),
+           paste0("{", c(.uw_mosaic_keys, "id", "species", setdiff(names(df), c(tree_col, species_col))), "}", collapse = ", "),
            if ("species" %in% unknown) paste0(". No column \"", species_col, "\": species_col = \"...\" names the column of the species") else "",
            ".", call. = FALSE)
    out <- rep(lit[1], nrow(df))
@@ -292,8 +302,8 @@ extract_unit_windows <- function(mosaics_dir, crowns, out_dir, layout = "{specie
    key <- if (.Platform$OS.type == "windows") tolower(out) else out
    dup <- duplicated(key) | duplicated(key, fromLast = TRUE)
    if (any(dup))
-      stop(sum(dup), " crowns would write the same images (", id_col, " ",
-           paste(utils::head(unique(df[[id_col]][dup]), 10), collapse = ", "), "): put {id} in the layout",
-           if (anyDuplicated(df[[id_col]])) ", and remove the duplicated identifiers" else "", ".", call. = FALSE)
+      stop(sum(dup), " crowns would write the same images (", tree_col, " ",
+           paste(utils::head(unique(df[[tree_col]][dup]), 10), collapse = ", "), "): put {id} in the layout",
+           if (anyDuplicated(df[[tree_col]])) ", and remove the duplicated identifiers" else "", ".", call. = FALSE)
    out
 }
