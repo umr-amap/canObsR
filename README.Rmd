@@ -49,7 +49,7 @@ available: `remotes::install_github("umr-amap/canobsR@legacy-v0")` (see `NEWS.md
 guide](https://umr-amap.github.io/canobsR/articles/Installation-guide.html).
 
 **Test data**: 3 flights over the same forest (133 images), on Zenodo
-([download canObsR_data.zip](https://zenodo.org/records/14748367/files/canObsR_data.zip?download=1&preview=1)); the flight
+([canObsR_data.zip](https://zenodo.org/records/14748367)); the flight
 folders are in `canObsR_data/1_my_drone_data`. Run the steps below on it to check that everything works.
 
 ## A typical run
