@@ -335,9 +335,9 @@ nothing). **Copy its output, and the log file it names, in any bug
 report** (<https://github.com/umr-amap/canobsR/issues>).
 
 A first real test, on the **test data** of canobsR: 3 flights over the
-same forest (133 images), on Zenodo ([download
-canObsR_data.zip](https://zenodo.org/records/14748367/files/canObsR_data.zip?download=1&preview=1)).
-Unzip it, then:
+same forest (133 images), on Zenodo
+([canObsR_data.zip](https://zenodo.org/records/14748367)). Unzip it,
+then:
 
 ``` r
 
