@@ -137,11 +137,13 @@ _W = {}
 _FONTS = {}
 
 
-def _init(shapes, labels, settings):
+def _init(shapes, labels, settings, report=None):
+    """report: a queue of the main process (put) or a function, told every few windows how many were made."""
     from osgeo import gdal
     gdal.UseExceptions()
     gdal.SetCacheMax(int(settings['cache_mb']) * 1024 * 1024)
-    _W.update(shapes=shapes, labels=labels, s=settings)
+    _W.update(shapes=shapes, labels=labels, s=settings, t_read=0.0,
+              report=getattr(report, 'put', report))
 
 
 def _font(px):
@@ -253,8 +255,10 @@ def render(src, shape, label, head, out, s):
     bw = max(1, min(w - bx0, round((cx1 - cx0) * scale)))
     bh = max(1, min(h - by0, round((cy1 - cy0) * scale)))
     alg = gdal.GRIORA_Average if scale < 1 else gdal.GRIORA_Bilinear
+    t0 = time.perf_counter()
     arr = src.ds.ReadAsArray(cx0, cy0, cx1 - cx0, cy1 - cy0, buf_xsize=bw, buf_ysize=bh, band_list=src.bands,
                              resample_alg=alg)
+    _W['t_read'] = _W.get('t_read', 0.0) + time.perf_counter() - t0
     rgb = arr[:3]
     valid = np.ones((bh, bw), bool)
     for v in src.empty:
@@ -294,24 +298,62 @@ def render(src, shape, label, head, out, s):
     return 'done', cov
 
 
-def _run_task(task):
-    """One group: one mosaic, neighbouring crowns. Returns (mosaic index, [(crown, status, coverage, message)])."""
-    s, shapes, labels = _W['s'], _W['shapes'][task['proj']], _W['labels']
+def _run_task(task, every=5):
+    """
+    One group: one mosaic, neighbouring crowns.
+    Returns (mosaic index, [(crown, status, coverage, message)], seconds reading the mosaic, seconds in all).
+    """
+    t_task = time.perf_counter()
+    _W['t_read'] = 0.0
+    s, shapes, labels, report = _W['s'], _W['shapes'][task['proj']], _W['labels'], _W.get('report')
     try:
         src = _Source(task['path'], s['background'])
     except Exception as e:  # noqa: BLE001 - reported for each window of the group
-        return task['k'], [(i, 'failed', None, f'{type(e).__name__}: {e}') for i, _ in task['items']]
-    res = []
+        return (task['k'], [(i, 'failed', None, f'{type(e).__name__}: {e}') for i, _ in task['items']], 0.0,
+                time.perf_counter() - t_task)
+    res, unreported = [], 0
     for i, out in task['items']:
         try:
             st, cov = render(src, shapes[i], labels[i], task['head'], out, s)
             res.append((i, st, round(cov, 3), ''))
         except Exception as e:  # noqa: BLE001 - reported, next crown
             res.append((i, 'failed', None, f'{type(e).__name__}: {e}'))
-    return task['k'], res
+        unreported += 1
+        if report is not None and unreported >= every:
+            report(unreported)
+            unreported = 0
+    return task['k'], res, _W['t_read'], time.perf_counter() - t_task
 
 
 # ---------------------------------------------------------------------------------------------------- series
+
+def mosaic_info(path):
+    """Structure of a mosaic: size, resolution, blocks (tiled or whole rows), compression, overviews, file size."""
+    from osgeo import gdal
+    ds = gdal.Open(path)
+    b = ds.GetRasterBand(1)
+    gt = ds.GetGeoTransform()
+    W, H = ds.RasterXSize, ds.RasterYSize
+    bx, by = b.GetBlockSize()
+    nb = min(ds.RasterCount, 4)
+    bps = gdal.GetDataTypeSize(b.DataType) // 8
+    comp = ds.GetMetadataItem('COMPRESSION', 'IMAGE_STRUCTURE') or ''
+    try:
+        gb = os.path.getsize(path) / 2 ** 30
+    except OSError:
+        gb = None
+    return {'W': W, 'H': H, 'bands': ds.RasterCount, 'res': abs(gt[1]), 'block': (bx, by),
+            'striped': bx >= W and W > 4096, 'compression': comp, 'overviews': b.GetOverviewCount(), 'gb': gb,
+            'row_bytes': W * nb * bps, 'proj': ds.GetProjection(),
+            'extent': (gt[0], gt[3] + H * gt[5], gt[0] + W * gt[1], gt[3])}
+
+
+def _describe(i):
+    return (f'{i["W"]} x {i["H"]} px, {100 * i["res"]:.1f} cm, {i["bands"]} bands'
+            + (f', {i["gb"]:.1f} GB' if i['gb'] is not None else '')
+            + f', blocks {i["block"][0]} x {i["block"][1]}' + (' (not tiled)' if i['striped'] else ' (tiled)')
+            + f', {i["compression"] or "no compression"}, {i["overviews"] or "no"} overview(s)')
+
 
 def _existing(dirs, n_threads=16):
     """{folder: set of its file names}, folders listed in parallel (network drives: the latency dominates)."""
@@ -412,15 +454,14 @@ def extract_series(mosaics_dir, out_dir, wkt, paths, labels, crs=None, date_from
     for d in sorted({os.path.dirname(outs[k][i]) for k, v in todo.items() for i in v}):
         os.makedirs(d, exist_ok=True)
 
-    # 3. outlines in the system of each mosaic; crowns sorted in space
+    # 3. structure of the mosaics, outlines in the system of each mosaic
     crown_srs = _srs(crs)
-    shapes, extents = {}, {}
+    shapes, extents, infos = {}, {}, {}
     for k in todo:
-        ds = gdal.Open(mosaics[k]['path'])
-        proj, gt = ds.GetProjection(), ds.GetGeoTransform()
-        extents[k] = (gt[0], gt[3] + ds.RasterYSize * gt[5], gt[0] + ds.RasterXSize * gt[1], gt[3])
-        ds = None
-        mosaics[k]['proj'] = proj
+        info = mosaic_info(mosaics[k]['path'])
+        infos[k] = info
+        extents[k] = info['extent']
+        proj = mosaics[k]['proj'] = info['proj']
         if proj not in shapes:
             dst = _srs(proj)
             if crown_srs is None or dst is None:
@@ -429,9 +470,18 @@ def extract_series(mosaics_dir, out_dir, wkt, paths, labels, crs=None, date_from
             elif not crown_srs.IsSame(dst):
                 log(f'    crowns reprojected from {srs_name(crown_srs)} to {srs_name(dst)} ({mosaics[k]["mosaic"]})')
             shapes[proj] = crown_shapes(wkt, buffer, crown_srs, dst)
-    first = shapes[mosaics[next(iter(todo))]['proj']]
-    order = sorted(range(n), key=lambda i: (-math.floor(first[i]['y1'] / 50), first[i]['x0']))
-    rank = {i: r for r, i in enumerate(order)}
+    k0 = next(iter(todo))
+    log('Mosaics: ' + _describe(infos[k0]) + (f' ({mosaics[k0]["mosaic"]})' if len(todo) > 1 else ''))
+    striped = [k for k in todo if infos[k]['striped']]
+    max_side = max(s_['side'] for sh in shapes.values() for s_ in sh)
+    if striped:
+        # a window reads whole rows: the cache must hold the rows of the tallest window, so that the next crowns
+        # (sorted from top to bottom) find them in memory instead of reading them again
+        need = max(infos[k]['row_bytes'] * (max_side / infos[k]['res'] + infos[k]['block'][1]) for k in striped)
+        cache_mb = max(int(cache_mb), min(6144, int(need * 1.3 / 2 ** 20) + 64))
+        log(f'    {len(striped)} of the {len(todo)} mosaics are not tiled (blocks of whole rows): each window reads '
+            f'whole rows of the mosaic. The crowns are read from top to bottom, with a cache of {cache_mb} MB per '
+            f'process. Tiled mosaics with overviews are read much faster.')
     for k in todo:                                   # a mosaic that no crown touches: wrong system, other site?
         sh, (xmin, ymin, xmax, ymax) = shapes[mosaics[k]['proj']], extents[k]
         if not any(s['x0'] < xmax and s['x0'] + s['side'] > xmin and s['y1'] > ymin and s['y1'] - s['side'] < ymax
@@ -439,14 +489,23 @@ def extract_series(mosaics_dir, out_dir, wkt, paths, labels, crs=None, date_from
             log(f'    WARNING: no crown on {mosaics[k]["mosaic"]} (all its windows will be "no data"): check that '
                 f'the crowns and the mosaic are of the same site and in the right coordinate system')
 
+    # 4. groups of neighbouring crowns: rows from top to bottom (untiled mosaics), or squares of 50 m (tiled)
+    first = shapes[mosaics[k0]['proj']]
+    rank_rows = {i: r for r, i in enumerate(sorted(range(n), key=lambda i: (-first[i]['y1'], first[i]['x0'])))}
+    rank_tiles = {i: r for r, i in enumerate(sorted(range(n), key=lambda i: (-math.floor(first[i]['y1'] / 50),
+                                                                              first[i]['x0'])))}
+    per_worker = 0.35 + cache_mb / 1024
+    n_workers, why = auto_workers(per_worker, n_cores, 'auto', cap=16 if n_cores in (None, 'auto') else None)
+    group = max(20, min(int(chunk), math.ceil(total / (3 * max(1, n_workers)))))   # enough groups for all processes
     tasks = []
     for k, items in todo.items():
         m = mosaics[k]
         head = f'{m["date"][:4]}-{m["date"][4:6]}-{m["date"][6:]}' + (f' {m["drone"]}' if m['drone'] else '')
-        items = sorted(items, key=rank.get)
-        for c in range(0, len(items), chunk):
+        items = sorted(items, key=(rank_rows if infos[k]['striped'] else rank_tiles).get)
+        for c in range(0, len(items), group):
             tasks.append({'k': k, 'path': m['path'], 'proj': m['proj'], 'head': head,
-                          'items': [(i, outs[k][i]) for i in items[c:c + chunk]]})
+                          'items': [(i, outs[k][i]) for i in items[c:c + group]]})
+    n_workers = min(n_workers, len(tasks))
     settings = {'size': int(size), 'header': bool(header), 'header_px': max(20, round(size * 0.045)),
                 'outline': [int(x) for x in outline], 'outline_width': int(outline_width), 'no_data': no_data,
                 'min_coverage': float(min_coverage), 'background': [int(x) for x in background],
@@ -454,18 +513,33 @@ def extract_series(mosaics_dir, out_dir, wkt, paths, labels, crs=None, date_from
                 'versions': prov.text(provenance)}
     settings['font_px'] = round(settings['header_px'] * 0.62)
 
-    # 4. rendering in parallel, with progress
+    # 5. rendering in parallel; progress from the processes every few windows
     n_mos = len(todo)
-    n_workers, why = auto_workers(0.5, n_cores, 'auto', cap=16 if n_cores in (None, 'auto') else None)
-    n_workers = min(n_workers, len(tasks))
-    log(f'To make: {total} windows on {n_mos} mosaics, in {len(tasks)} groups of up to {chunk} crowns; '
+    log(f'To make: {total} windows on {n_mos} mosaics, in {len(tasks)} groups of up to {group} crowns; '
         f'processes: {why}')
     left = {k: len(v) for k, v in todo.items()}
     counts = {k: dict.fromkeys(STATUSES, 0) for k in todo}
-    st = {'done': 0, 'mosaics': 0, 't_run': time.time(), 't_last': time.time(), 't_mosaic': time.time(),
-          'errors': 0}
+    st = {'done': 0, 'seen': 0, 'mosaics': 0, 't_run': time.time(), 't_last': time.time(), 'errors': 0,
+          't_read': 0.0, 't_work': 0.0}
 
-    def on_result(k, res):
+    def progress_line(force=False):
+        now = time.time()
+        if not force and now - st['t_last'] < progress_every:
+            return
+        p = max(st['done'], st['seen'])
+        rate = p / max(1e-6, now - st['t_run'])
+        eta = (total - p) / rate if rate > 0 else 0
+        log(f'    {p}/{total} windows ({100 * p / total:.0f} %), {rate * 60:.0f} per min'
+            + (f', remaining about {_fmt_min(eta)}' if p and p < total else ''))
+        st['t_last'] = now
+
+    def tick(n_):
+        st['seen'] += n_
+        progress_line()
+
+    def on_result(k, res, t_read, t_task):
+        st['t_read'] += t_read
+        st['t_work'] += t_task
         for i, s_, cov, msg in res:
             status[k][i], coverage[k][i] = s_, cov
             counts[k][s_] += 1
@@ -477,44 +551,60 @@ def extract_series(mosaics_dir, out_dir, wkt, paths, labels, crs=None, date_from
                     log('    (next failures: in the result table)')
         left[k] -= len(res)
         st['done'] += len(res)
-        now = time.time()
-        rate = st['done'] / max(1e-6, now - st['t_run'])
-        eta = (total - st['done']) / rate if rate > 0 else 0
         if left[k] == 0:
             st['mosaics'] += 1
             c = counts[k]
+            p = st['done']
+            rate = p / max(1e-6, time.time() - st['t_run'])
             log(f'[{st["mosaics"]}/{n_mos}] {mosaics[k]["mosaic"]}: {c["done"]} windows'
                 + (f', {c["no data"]} no data' if c['no data'] else '')
                 + (f', {c["failed"]} FAILED' if c['failed'] else '')
-                + f' (+{_fmt_min(now - st["t_mosaic"])})'
-                + (f'; total {100 * st["done"] / total:.0f} %, remaining about {_fmt_min(eta)}'
-                   if st['done'] < total else ''))
-            st['t_mosaic'] = st['t_last'] = now
-        elif now - st['t_last'] >= progress_every:
-            log(f'    {st["done"]}/{total} windows ({100 * st["done"] / total:.0f} %), {rate * 60:.0f} per min, '
-                f'remaining about {_fmt_min(eta)}')
-            st['t_last'] = now
+                + (f'; total {100 * p / total:.0f} %, remaining about {_fmt_min((total - p) / rate)}'
+                   if p < total else ''))
+            st['t_last'] = time.time()
+        else:
+            progress_line()
 
     def run(nw):
         pending = [t for t in tasks if not t.get('finished')]
         if nw <= 1:
-            _init(shapes, labels, settings)
+            _init(shapes, labels, settings, tick)
             for t in pending:
                 on_result(*_run_task(t))
                 t['finished'] = True
             return
-        from concurrent.futures import ProcessPoolExecutor, as_completed
-        with ProcessPoolExecutor(max_workers=nw, initializer=_init, initargs=(shapes, labels, settings)) as ex:
+        import multiprocessing
+        import queue as queue_mod
+        from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+        ctx = multiprocessing.get_context()
+        q = ctx.Queue()
+
+        def drain():
+            while True:
+                try:
+                    st['seen'] += q.get_nowait()
+                except queue_mod.Empty:
+                    return
+        st['seen'] = st['done']
+        with ProcessPoolExecutor(max_workers=nw, mp_context=ctx, initializer=_init,
+                                 initargs=(shapes, labels, settings, q)) as ex:
             futs = {ex.submit(_run_task, t): t for t in pending}
-            for f in as_completed(futs):
-                on_result(*f.result())
-                futs[f]['finished'] = True
+            left_f = set(futs)
+            while left_f:
+                done, left_f = wait(left_f, timeout=2, return_when=FIRST_COMPLETED)
+                drain()
+                for f in done:
+                    on_result(*f.result())
+                    futs[f]['finished'] = True
+                progress_line()
 
     with_fewer_processes(run, n_workers, log, what='Unit windows')
     tot = {s_: sum(c[s_] for c in counts.values()) for s_ in STATUSES}
     log(f'{tot["done"]} unit windows made' + (f', {tot["no data"]} no data' if tot['no data'] else '')
         + (f', {tot["failed"]} FAILED' if tot['failed'] else '')
-        + f' in {_fmt_min(time.time() - t_start)} -> {out_dir}')
+        + f' in {_fmt_min(time.time() - t_start)} -> {out_dir}'
+        + (f' (reading the mosaics: {100 * st["t_read"] / st["t_work"]:.0f} % of the time of the processes)'
+           if st['t_work'] > 0 else ''))
     return _result(mosaics, status, coverage, ext)
 
 
