@@ -63,7 +63,9 @@ reference:
 - title: Co-registration
   contents:
   - align_mosaics
-- title: Lighter mosaics and spectral indices
+- title: Miscellaneous
+  desc: Lighter mosaics and spectral indices; unit windows of tree crowns for labelling.
   contents:
   - aggregate_mosaics
   - rgb_indices
+  - extract_unit_windows

@@ -30,7 +30,8 @@ only by the case, which Windows does not distinguish. Remove one before installi
 | `generate_Mosa()` | `suggest_settings()`, `plan_mosaics()`, then `generate_mosaics()`: long series in chunks, OpenDroneMap (default) or Metashape, resumed after an interruption |
 | `align_Mosa()`, `apply_saved_matrix()` | `align_mosaics()`: modes `"fixed"` (default, one reference), `"previous"`, `"nearest"`; methods `"local"` and `"global"`; one transformation per chunk, applied to its other mosaics; elevation models moved with their orthomosaic (`dem = TRUE`) |
 | (none) | `aggregate_mosaics()`: mosaics at 0.5 m on a common grid, with spectral indices (`rgb_indices()`) |
-| `check_availableCrowns()`, `check_crownFile()`, `create_labelingFile()`, `create_nonNA_bbox()`, `extract_crownImages()`, `extract_rgbValues()`, `merge_values()`, `pivot_Labels()`, `heatmap_Labels()`, `plot_signal()`, `shiny_labels()`, `shiny_visualisation()` | not in 1.0: the crowns, labels and phenological signals will be in a separate package; until then, use the version before 1.0 (`legacy-v0`) |
+| `extract_crownImages()` | `extract_unit_windows()`: a square image of each crown on each mosaic, for labelling; sub-folders and names set by a `layout` (e.g. one folder per species or per crown); selection by dates, ids or species; only the missing images are made when it is run again |
+| `check_availableCrowns()`, `check_crownFile()`, `create_labelingFile()`, `create_nonNA_bbox()`, `extract_rgbValues()`, `merge_values()`, `pivot_Labels()`, `heatmap_Labels()`, `plot_signal()`, `shiny_labels()`, `shiny_visualisation()` | not in 1.0: the crowns, labels and phenological signals will be in a separate package; until then, use the version before 1.0 (`legacy-v0`) |
 
 ## Main changes
 
