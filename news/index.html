@@ -21,6 +21,7 @@
     <li><a class="dropdown-item" href="../articles/Generate-orthomosaics.html">Orthomosaics of a long series of flights</a></li>
     <li><a class="dropdown-item" href="../articles/Align-orthomosaics.html">Co-registration of a series of orthomosaics</a></li>
     <li><a class="dropdown-item" href="../articles/Aggregate-mosaics.html">Lighter mosaics and spectral indices</a></li>
+    <li><a class="dropdown-item" href="../articles/Unit-windows.html">Unit windows of tree crowns</a></li>
     <li><a class="dropdown-item" href="../articles/canobspy-python.html">canobspy: the Python package</a></li>
     <li><a class="dropdown-item" href="../articles/Known-issues.html">Known issues</a></li>
   </ul></li>
@@ -84,8 +85,11 @@
 </tr><tr><td>(none)</td>
 <td>
 <code><a href="../reference/aggregate_mosaics.html">aggregate_mosaics()</a></code>: mosaics at 0.5 m on a common grid, with spectral indices (<code><a href="../reference/rgb_indices.html">rgb_indices()</a></code>)</td>
+</tr><tr><td><code>extract_crownImages()</code></td>
+<td>
+<code><a href="../reference/extract_unit_windows.html">extract_unit_windows()</a></code>: a square image of each crown on each mosaic, for labelling; sub-folders and names set by a <code>layout</code> (e.g. one folder per species or per crown); selection by dates, ids or species; only the missing images are made when it is run again</td>
 </tr><tr><td>
-<code>check_availableCrowns()</code>, <code>check_crownFile()</code>, <code>create_labelingFile()</code>, <code>create_nonNA_bbox()</code>, <code>extract_crownImages()</code>, <code>extract_rgbValues()</code>, <code>merge_values()</code>, <code>pivot_Labels()</code>, <code>heatmap_Labels()</code>, <code>plot_signal()</code>, <code>shiny_labels()</code>, <code>shiny_visualisation()</code>
+<code>check_availableCrowns()</code>, <code>check_crownFile()</code>, <code>create_labelingFile()</code>, <code>create_nonNA_bbox()</code>, <code>extract_rgbValues()</code>, <code>merge_values()</code>, <code>pivot_Labels()</code>, <code>heatmap_Labels()</code>, <code>plot_signal()</code>, <code>shiny_labels()</code>, <code>shiny_visualisation()</code>
 </td>
 <td>not in 1.0: the crowns, labels and phenological signals will be in a separate package; until then, use the version before 1.0 (<code>legacy-v0</code>)</td>
 </tr></tbody></table></div>

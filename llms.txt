@@ -39,18 +39,22 @@ The minimum, once per computer:
 
 install.packages("remotes")
 remotes::install_github("umr-amap/canobsR")
-canobsR::canobs_setup()         # Python environment (GDAL, AROSICS) and checks: 5-15 min
-canobsR::canobs_install_odm()   # OpenDroneMap, the photogrammetry engine (Windows: a few minutes; Linux: 1-2 h)
-canobsR::canobs_sitrep()        # checks the whole installation, at any time
+canobsR::canobs_setup()   # Python environment (GDAL, AROSICS), ODM on Windows, checks: 10-25 min
 ```
 
-Everything is typed in R (RStudio), on Windows as on Linux. On
-**Linux**, two steps need the administrator password, typed in a
-terminal (RStudio has one, tab *Terminal*): the system libraries of the
-R packages, once, before these commands, and the compilation of ODM,
-which
+Everything is typed in R (RStudio), on Windows as on Linux.
+[`canobs_setup()`](https://umr-amap.github.io/canobsR/reference/canobs_setup.md)
+ends with what is left to do, if anything. On **Windows**, it offers to
+install ODM, the photogrammetry engine (a few minutes). On **Linux**,
+ODM is compiled afterwards with
 [`canobs_install_odm()`](https://umr-amap.github.io/canobsR/reference/canobs_install_odm.md)
-starts in that terminal by itself. Optionally,
+(1-2 h); two steps need the administrator password, typed in a terminal
+(RStudio has one, tab *Terminal*): the system libraries of the R
+packages, once, before these commands, and the compilation of ODM, which
+[`canobs_install_odm()`](https://umr-amap.github.io/canobsR/reference/canobs_install_odm.md)
+starts in that terminal by itself.
+[`canobs_sitrep()`](https://umr-amap.github.io/canobsR/reference/canobs_sitrep.md)
+checks the installation at any time. Optionally,
 [`canobs_install_metashape()`](https://umr-amap.github.io/canobsR/reference/canobs_install_metashape.md)
 for Metashape. The version before 1.0 (package `canObsR`) stays
 available: `remotes::install_github("umr-amap/canobsR@legacy-v0")` (see
@@ -151,6 +155,8 @@ prefix (`RGB_`) is free; the date is `YYYYMMDD`.
   orthomosaics](https://umr-amap.github.io/canobsR/articles/Align-orthomosaics.html)
 - [Lighter mosaics and spectral
   indices](https://umr-amap.github.io/canobsR/articles/Aggregate-mosaics.html)
+- [Unit windows of tree
+  crowns](https://umr-amap.github.io/canobsR/articles/Unit-windows.html)
 - [canobspy: the Python
   package](https://umr-amap.github.io/canobsR/articles/canobspy-python.html)
 - [Known issues and their
@@ -215,12 +221,17 @@ MIT licence. Questions and bugs:
 - [`align_mosaics()`](https://umr-amap.github.io/canobsR/reference/align_mosaics.md)
   : Co-register a series of orthomosaics
 
-## Lighter mosaics and spectral indices
+## Miscellaneous
+
+Lighter mosaics and spectral indices; unit windows of tree crowns for
+labelling.
 
 - [`aggregate_mosaics()`](https://umr-amap.github.io/canobsR/reference/aggregate_mosaics.md)
   : Lighter mosaics: coarser resolution and spectral indices
 - [`rgb_indices()`](https://umr-amap.github.io/canobsR/reference/rgb_indices.md)
   : RGB spectral indices available in aggregate_mosaics()
+- [`extract_unit_windows()`](https://umr-amap.github.io/canobsR/reference/extract_unit_windows.md)
+  : Unit windows: a time series of images of each tree crown
 
 # Articles
 
@@ -233,6 +244,8 @@ MIT licence. Questions and bugs:
   orthomosaics](https://umr-amap.github.io/canobsR/articles/Align-orthomosaics.md):
 - [Lighter mosaics and spectral
   indices](https://umr-amap.github.io/canobsR/articles/Aggregate-mosaics.md):
+- [Unit windows of tree
+  crowns](https://umr-amap.github.io/canobsR/articles/Unit-windows.md):
 - [canobspy: the Python
   package](https://umr-amap.github.io/canobsR/articles/canobspy-python.md):
 - [Known

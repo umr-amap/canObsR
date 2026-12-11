@@ -9,6 +9,8 @@
   orthomosaics](https://umr-amap.github.io/canobsR/articles/Align-orthomosaics.md):
 - [Lighter mosaics and spectral
   indices](https://umr-amap.github.io/canobsR/articles/Aggregate-mosaics.md):
+- [Unit windows of tree
+  crowns](https://umr-amap.github.io/canobsR/articles/Unit-windows.md):
 - [canobspy: the Python
   package](https://umr-amap.github.io/canobsR/articles/canobspy-python.md):
 - [Known

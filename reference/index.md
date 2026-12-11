@@ -41,9 +41,14 @@
 - [`align_mosaics()`](https://umr-amap.github.io/canobsR/reference/align_mosaics.md)
   : Co-register a series of orthomosaics
 
-## Lighter mosaics and spectral indices
+## Miscellaneous
+
+Lighter mosaics and spectral indices; unit windows of tree crowns for
+labelling.
 
 - [`aggregate_mosaics()`](https://umr-amap.github.io/canobsR/reference/aggregate_mosaics.md)
   : Lighter mosaics: coarser resolution and spectral indices
 - [`rgb_indices()`](https://umr-amap.github.io/canobsR/reference/rgb_indices.md)
   : RGB spectral indices available in aggregate_mosaics()
+- [`extract_unit_windows()`](https://umr-amap.github.io/canobsR/reference/extract_unit_windows.md)
+  : Unit windows: a time series of images of each tree crown
